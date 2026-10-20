@@ -1,0 +1,19 @@
+{
+  "name": "infra-web-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.22.0",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "build": "pnpm -r --filter './packages/*' build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "dev": "pnpm --filter @infra/playground dev",
+    "build:playground": "pnpm --filter @infra/playground build"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

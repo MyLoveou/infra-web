@@ -1,0 +1,4 @@
+# 私有 npm 示例。复制为 .npmrc 后填入真实地址与 token。
+# registry=https://npm.example.com/
+# //npm.example.com/:_authToken=${NPM_TOKEN}
+# access=restricted
