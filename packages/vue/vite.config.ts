@@ -4,6 +4,8 @@ import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
 import dts from 'vite-plugin-dts'
 
+const source = (path: string) => fileURLToPath(new URL(path, import.meta.url))
+
 export default defineConfig({
   plugins: [
     vue(),
@@ -16,9 +18,16 @@ export default defineConfig({
   ],
   build: {
     lib: {
-      entry: fileURLToPath(new URL('./src/index.ts', import.meta.url)),
+      entry: {
+        index: source('./src/index.ts'),
+        core: source('./src/core/index.ts'),
+        composables: source('./src/composables/index.ts'),
+        components: source('./src/components/index.ts'),
+        directives: source('./src/directives/index.ts'),
+      },
       formats: ['es'],
-      fileName: 'index',
+      fileName: (_format, entryName) =>
+        entryName === 'index' ? 'index.js' : `${entryName}/index.js`,
       cssFileName: 'infra-vue',
     },
     rollupOptions: {

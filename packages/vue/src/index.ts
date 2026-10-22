@@ -10,7 +10,7 @@
 export * from './core'
 export * from './composables'
 export * from './components'
-export { vClickOutside } from './directives/clickOutside'
+export { vClickOutside } from './directives'
 export { components, install } from './plugin'
 
 import { install } from './plugin'

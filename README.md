@@ -53,6 +53,15 @@ import {
 import '@infra/vue/style.css'
 ```
 
+也可以按功能从子路径导入，避免把整包入口带进构建图：
+
+```ts
+import { createHttpClient, createStorage } from '@infra/vue/core'
+import { usePagedList, useToast } from '@infra/vue/composables'
+import { AppListShell, AppToastHost } from '@infra/vue/components'
+import { vClickOutside } from '@infra/vue/directives'
+```
+
 ### 列表页示例
 
 ```ts
@@ -98,15 +107,22 @@ http.setTokens({ access, refresh })
 pnpm --filter @infra/vue publish
 ```
 
-## git 依赖
+## 从 GitHub 安装
 
-包位于 monorepo 子目录，推荐使用 pnpm 的 `path` 协议：
+包位于 monorepo 子目录，使用 pnpm 的 `path` 协议：
 
 ```bash
-pnpm add "github:<org>/infra#path:/web/packages/vue"
+pnpm add "git+ssh://git@github.com/MyLoveou/infra.git#path:/web/packages/vue"
 ```
 
 包内 `prepare` 会在安装时自动构建 `dist`；也可以先在本仓库执行 `pnpm --filter @infra/vue build`。
+
+如果使用 GitHub Packages，需要把 npm scope 改为 GitHub 账号/组织（例如 `@myloveou/vue`），或创建名为 `infra` 的组织；消费者 `.npmrc`：
+
+```ini
+@myloveou:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
+```
 
 ## 工程约定
 
