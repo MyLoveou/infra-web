@@ -1,9 +1,9 @@
+allowBuilds:
+  esbuild: true
+
 packages:
   - packages/*
   - apps/*
-
-allowBuilds:
-  esbuild: set this to true or false
 
 linkWorkspacePackages: true
 
