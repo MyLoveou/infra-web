@@ -9,6 +9,7 @@ const props = withDefaults(
     mirror?: (url: string) => Promise<{ url: string; mirrored: boolean }>
     isExternalUrl?: (url: string) => boolean
     disabled?: boolean
+    label?: string
     placeholder?: string
     buttonLabel?: string
     accept?: string
@@ -19,6 +20,7 @@ const props = withDefaults(
     mirror: undefined,
     isExternalUrl: undefined,
     disabled: false,
+    label: '',
     placeholder: 'https://example.com/image.png',
     buttonLabel: '上传图片',
     accept: 'image/png,image/jpeg,image/jpg,image/webp,image/gif',
@@ -101,6 +103,7 @@ async function onUrlBlur(): Promise<void> {
         type="text"
         :value="modelValue"
         :disabled="disabled || mirroring"
+        :aria-label="label || placeholder"
         :placeholder="placeholder"
         @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
         @blur="onUrlBlur"

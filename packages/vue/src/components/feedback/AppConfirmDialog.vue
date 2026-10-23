@@ -28,8 +28,36 @@ const emit = defineEmits<{
   cancel: []
 }>()
 
+const panelRef = ref<HTMLElement | null>(null)
 const confirmRef = ref<HTMLButtonElement | null>(null)
 let lastActive: HTMLElement | null = null
+
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+function trapFocus(event: KeyboardEvent): void {
+  const panel = panelRef.value
+  if (!panel) return
+  const items = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (item) => item.offsetParent !== null,
+  )
+  if (items.length === 0) return
+  const first = items[0]
+  const last = items[items.length - 1]
+  const active = document.activeElement
+  if (!panel.contains(active)) {
+    event.preventDefault()
+    first.focus()
+    return
+  }
+  if (event.shiftKey && active === first) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault()
+    first.focus()
+  }
+}
 
 function cancel(): void {
   if (props.loading) return
@@ -42,10 +70,13 @@ function confirm(): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && props.open) {
+  if (!props.open) return
+  if (event.key === 'Escape') {
     event.preventDefault()
     cancel()
+    return
   }
+  if (event.key === 'Tab') trapFocus(event)
 }
 
 watch(
@@ -81,7 +112,13 @@ onBeforeUnmount(() => {
       role="presentation"
       @click.self="closeOnBackdrop && cancel()"
     >
-      <div class="app-dialog__panel" role="dialog" aria-modal="true" :aria-label="title">
+      <div
+        ref="panelRef"
+        class="app-dialog__panel"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="title"
+      >
         <h2 class="app-dialog__title">{{ title }}</h2>
         <p v-if="message" class="app-dialog__message">{{ message }}</p>
         <slot />

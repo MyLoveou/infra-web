@@ -46,6 +46,7 @@ function onKeydown(event: KeyboardEvent): void {
     :class="{ 'is-selected': selected, 'is-clickable': clickable }"
     :tabindex="clickable ? 0 : undefined"
     :role="clickable ? 'button' : undefined"
+    :aria-pressed="clickable ? selected : undefined"
     @click="onClick"
     @keydown="onKeydown"
   >

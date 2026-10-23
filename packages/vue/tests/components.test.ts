@@ -85,6 +85,14 @@ describe('AppMediaCard', () => {
     await wrapper.trigger('click')
     expect(wrapper.emitted('click')).toHaveLength(1)
   })
+
+  it('exposes selected state to assistive technology', () => {
+    const wrapper = mount(AppMediaCard, {
+      props: { title: '示例资源', selected: true },
+    })
+
+    expect(wrapper.attributes('aria-pressed')).toBe('true')
+  })
 })
 
 describe('AppImageUrlWithUpload', () => {
@@ -99,6 +107,14 @@ describe('AppImageUrlWithUpload', () => {
 
     expect(wrapper.emitted('update:modelValue')).toEqual([['https://local.test/image.png']])
     expect(wrapper.emitted('mirrored')).toHaveLength(1)
+  })
+
+  it('uses the label as the text input accessible name', () => {
+    const wrapper = mount(AppImageUrlWithUpload, {
+      props: { modelValue: '', label: '封面图' },
+    })
+
+    expect(wrapper.find('input[type="text"]').attributes('aria-label')).toBe('封面图')
   })
 })
 
