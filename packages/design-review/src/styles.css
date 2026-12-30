@@ -354,6 +354,22 @@
   font-weight: 650;
 }
 
+.dr-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.dr-counts__breakdown {
+  color: var(--dr-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
 .dr-alert {
   display: flex;
   flex-wrap: wrap;
@@ -435,6 +451,13 @@
   color: var(--dr-warning);
 }
 
+.dr-metric__breakdown {
+  color: var(--dr-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
 .dr-overview__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -504,6 +527,42 @@
   color: var(--dr-muted);
   font-size: 12px;
   line-height: 1.55;
+}
+
+.dr-entry-list--compact {
+  gap: 5px;
+}
+
+.dr-entry-list--compact .dr-entry {
+  gap: 10px;
+  padding: 7px 11px;
+}
+
+.dr-entry-list--compact .dr-entry__main {
+  gap: 2px;
+}
+
+.dr-entry-list--compact .dr-entry__title {
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.dr-entry-list--compact .dr-entry__meta {
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.dr-entry-list--compact .dr-entry__summary {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
+.dr-entry-list--compact .dr-badges {
+  gap: 3px;
 }
 
 .dr-app code {
@@ -620,6 +679,7 @@
   container-type: inline-size;
   max-width: none;
   min-height: 64px;
+  margin-inline: auto;
   border-radius: 6px;
   outline: 1px solid var(--dr-border);
   background: var(--dr-preview-surface);
@@ -739,6 +799,109 @@
   color: var(--dr-muted);
 }
 
+.dr-brief {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dr-brief .dr-field-group + .dr-field-group,
+.dr-brief__grid .dr-field-group + .dr-field-group {
+  margin-top: 0;
+}
+
+.dr-brief__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 18px;
+}
+
+.dr-flow-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dr-flow-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--dr-border);
+  border-radius: 8px;
+  background: var(--dr-surface-2);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.dr-flow-step__index {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--dr-accent-soft);
+  color: var(--dr-accent-strong);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.dr-flow-step__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dr-flow-step__body strong {
+  font-weight: 650;
+}
+
+.dr-flow-step__body > span {
+  color: var(--dr-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.dr-preview-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.dr-preview-tab {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border: 1px solid var(--dr-border);
+  border-radius: 999px;
+  background: var(--dr-surface-2);
+  color: var(--dr-text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.dr-preview-tab:hover {
+  border-color: var(--dr-accent);
+}
+
+.dr-preview-tab[aria-pressed='true'] {
+  border-color: var(--dr-accent);
+  background: var(--dr-accent-soft);
+  color: var(--dr-accent-strong);
+}
+
 .dr-filterbar {
   display: flex;
   flex-wrap: wrap;
@@ -797,7 +960,7 @@
   color: var(--dr-danger);
 }
 
-.dr-app :where(.dr-nav__item, .dr-back, .dr-entry, .dr-button, .dr-chip--button):focus-visible,
+.dr-app :where(.dr-nav__item, .dr-back, .dr-entry, .dr-button, .dr-chip--button, .dr-preview-tab):focus-visible,
 .dr-app .dr-field input:focus-visible,
 .dr-app .dr-field select:focus-visible,
 .dr-app .dr-check input:focus-visible {
@@ -861,6 +1024,12 @@
 
   .dr-badges {
     justify-content: flex-start;
+  }
+}
+
+@media (max-width: 680px) {
+  .dr-brief__grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

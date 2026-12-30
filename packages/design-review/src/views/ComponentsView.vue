@@ -17,6 +17,7 @@ import type {
   ConsistencyStatus,
   DesignStatusFilter,
   ImplementationStatus,
+  ReviewListDensity,
   ReviewModel,
 } from '../types'
 
@@ -28,6 +29,7 @@ interface InfoSection {
 const props = defineProps<{
   model: ReviewModel
   selectedId?: string | null
+  density?: ReviewListDensity
 }>()
 
 const emit = defineEmits<{
@@ -310,7 +312,11 @@ function categorySuffix(component: ComponentReviewEntry): string {
         </span>
       </div>
 
-      <ul v-if="filtered.length" class="dr-entry-list">
+      <ul
+        v-if="filtered.length"
+        class="dr-entry-list"
+        :class="{ 'dr-entry-list--compact': props.density === 'compact' }"
+      >
         <li v-for="component in filtered" :key="component.id">
           <button
             type="button"

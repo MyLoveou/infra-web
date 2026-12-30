@@ -51,6 +51,10 @@ function resolvedComponentCount(scenario: ScenarioReviewEntry): number {
   ).length
 }
 
+function countKind(section: CoverageSection, kind: 'component' | 'scenario'): number {
+  return section.items.filter((item) => item.kind === kind).length
+}
+
 const allItems = computed<CoverageItem[]>(() => [
   ...props.model.catalog.components.map((component) => toItem('component', component)),
   ...props.model.catalog.scenarios.map((scenario) => toItem('scenario', scenario)),
@@ -160,7 +164,15 @@ function openItem(item: CoverageItem): void {
           <h3 class="dr-panel__title">{{ section.title }}</h3>
           <p class="dr-panel__meta">{{ section.hint }}</p>
         </div>
-        <span class="dr-pill">{{ section.items.length }} 项</span>
+        <div class="dr-counts">
+          <span class="dr-pill">{{ section.items.length }} 项</span>
+          <span
+            class="dr-counts__breakdown"
+            :data-testid="`coverage-${section.id}-breakdown`"
+          >
+            组件 {{ countKind(section, 'component') }} · 场景 {{ countKind(section, 'scenario') }}
+          </span>
+        </div>
       </header>
       <p v-if="!section.items.length" class="dr-empty dr-empty--success">没有这一类项目。</p>
       <ul v-else class="dr-entry-list">

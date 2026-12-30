@@ -2,7 +2,7 @@
 
 Design Review Kit：给业务项目提供**组件审查台基础设施**的二方包。
 
-它只提供审查机制：目录数据契约、校验与覆盖计算、审查台外壳、预览宿主、主题 / 视口 / 减少动效控制，以及项目自定义页面与上下文的接入点。**不包含任何项目的令牌、主题、字体、布局、组件、场景、示例数据或审查结论。**
+它只提供审查机制：目录数据契约、校验与覆盖计算、审查台外壳、预览宿主、主题 / 视口 / 减少动效控制、视图深链，以及项目自定义页面与上下文的接入点。**不包含任何项目的令牌、主题、字体、布局、组件、场景、示例数据或审查结论。**
 
 每个项目在自己的仓库里编写 catalog 与预览组件，用自己的开发入口运行独立审查台。不同项目的审查台不共享数据、ID、导航或审批状态，没有中心服务、注册表或跨项目聚合。
 
@@ -11,9 +11,9 @@ Design Review Kit：给业务项目提供**组件审查台基础设施**的二�
 属于本包：
 
 - `DesignReviewCatalog` 类型与 `validateCatalog` / `summarizeCatalog` / `buildReviewModel` / 筛选函数。
-- `DesignReviewApp`：总览、应用场景、组件设计、覆盖与实现四个核心视图；搜索；按设计、实现、一致性过滤；场景与组件双向跳转；自定义页面。
-- `DesignReviewPreview`：带主题、视口、减少动效属性的内联预览容器。
-- 主题 / 视口 / 减少动效适配器接口，以及给预览和自定义页面使用的 `useDesignReview()`。
+- `DesignReviewApp`：总览、应用场景、组件设计、覆盖与实现四个核心视图；搜索；按设计、实现、一致性过滤；场景与组件双向跳转；自定义页面；场景状态标签；列表密度；带组件 / 场景拆分的统计；URL 深链与浏览器历史。
+- `DesignReviewPreview`：带主题、视口、减少动效属性的内联预览容器；固定视口居中，`fit` 视口填满可用宽度。
+- 主题 / 视口 / 减少动效适配器接口、给预览和自定义页面使用的 `useDesignReview()`，以及 `parseReviewLocation` / `serializeReviewLocation` 深链工具。
 - 中性的审查工具界面样式（`@infra/design-review/style.css`）。
 
 不属于本包：
@@ -250,16 +250,17 @@ interface DesignReviewAdapters {
   themes?: { id: string; label: string; mode: 'light' | 'dark' }[]
   defaultTheme?: string
   onThemeChange?: (theme: { id: string; label: string; mode: 'light' | 'dark' }) => void
-  viewports?: { id: string; label: string; width: number }[]
+  viewports?: { id: string; label: string; width: number; fit?: boolean }[]
   defaultViewport?: string
-  onViewportChange?: (viewport: { id: string; label: string; width: number }) => void
+  onViewportChange?: (viewport: { id: string; label: string; width: number; fit?: boolean }) => void
   initialReducedMotion?: boolean
   onReducedMotionChange?: (reduced: boolean) => void
 }
 ```
 
 - 未提供 `themes` 时不显示主题下拉；主题只用于预览与审查台配色。`onThemeChange` 在初始化与每次切换时调用，项目可在这里同步自己的真实主题入口。
-- 未提供 `viewports` 时默认 1440px / 390px；`onViewportChange` 同样在初始化与切换时调用。
+- 未提供 `viewports` 时默认 `宽屏 1440` / `窄屏 390` / `适应容器`；`onViewportChange` 同样在初始化与切换时调用。
+- 视口项可带 `fit: true`，此时忽略 `width`，预览容器填满可用宽度；`fit` 视口的 `width` 约定为 `0`。固定宽度视口小于可用宽度时居中显示。
 - `onReducedMotionChange` 在初始化与切换时调用。
 - `initialReducedMotion` 默认为 `false`；套件不会自动读取操作系统的 `prefers-reduced-motion`，需要时由项目读取系统偏好后传入初值。
 - 示例适配器见 [adapters.ts](../../apps/design-review-demo/src/adapters.ts)。
@@ -271,7 +272,8 @@ interface DesignReviewAdapters {
 - `data-review-theme="<theme.id>"`；
 - `data-review-color-scheme="light" | "dark"`；
 - `data-review-reduced-motion="true" | "false"`；
-- `style="width: <viewport.width>px"` 与 `container-type: inline-size`。
+- `data-review-viewport="<viewport.id>"` 与 `data-review-fit="true" | "false"`；
+- `style="width: <viewport.width>px"`（固定视口）或 `width: 100%`（`fit` 视口），以及 `container-type: inline-size`。
 
 因此：
 
@@ -279,11 +281,11 @@ interface DesignReviewAdapters {
 - 使用 `window.matchMedia(...)`、`window.innerWidth`、`vw` 或直接监听窗口尺寸的组件，**不会**因为顶部视口下拉自动切换。需要为预览提供基于容器查询的样式，或在外层包一个由 `useDesignReview()` 驱动的预览适配层。
 - “减少动态效果”不会修改操作系统的 `prefers-reduced-motion`；项目样式应额外响应 `[data-review-reduced-motion='true']`（示例 demo 的 CSS 即如此）。
 - 预览组件运行在审查台同一个页面与 JS 环境中，没有样式或脚本沙箱。请把预览样式限制在自己的作用域内，避免全局重置；真实 `Teleport` 到 `body` 的弹窗、下拉、Toast 会脱离预览容器，需要提供容器挂载点或预览专用包装。
-- 审查台不会接管预览内部的事件、焦点或键盘。需要打开业务弹窗的预览请自行处理焦点与 Esc；示例中的确认弹窗仅用于演示布局与语义，未实现焦点循环。
+- 审查台不会接管预览内部的事件、焦点或键盘。需要打开业务弹窗的预览请自行处理焦点与 Esc；示例中的确认弹窗已实现初始焦点（落在“取消”）、Esc 取消、Tab 循环与关闭后的焦点归还，设置弹窗为常驻预览，不含焦点管理。
 
 ### 在预览里调用审查台导航
 
-预览组件和自定义页面都可以调用 `useDesignReview()`；因此在场景预览中给某个真实组件加“查看规范”的入口时，可直接调用 `openComponent('button')`。这不会修改项目路由，只切换审查台内部视图。当前视图与选中项不写入 URL 或浏览器历史，刷新后回到总览。
+预览组件和自定义页面都可以调用 `useDesignReview()`；因此在场景预览中给某个真实组件加“查看规范”的入口时，可直接调用 `openComponent('button')`。这不会修改项目路由，只切换审查台内部视图，并按下方 URL 规则更新 hash。
 
 `useDesignReview()` 返回：
 
@@ -302,12 +304,51 @@ interface DesignReviewAdapters {
 
 在 `DesignReviewApp` 之外调用会抛错。
 
+## URL 深链与历史
+
+`DesignReviewApp` 默认把视图、选中条目与预览 / 列表上下文写入 URL hash（`syncLocation` 默认 `true`），不依赖 `vue-router`，也不改宿主路径。可以直接把链接发给别人，或刷新后回到同一位置：
+
+- `#/overview`
+- `#/coverage`
+- `#/components`、`#/components/demo-button`
+- `#/scenarios`、`#/scenarios/image-library`
+- `#/page/foundations`
+- 查询参数：`theme=dark`、`viewport=phone`、`motion=reduce|full`、`density=compact|comfortable`
+
+行为：
+
+- 进入页面时解析 hash；之后视图 / 条目跳转用 `history.pushState`，主题、视口、减少动效与列表密度变化用 `replaceState`，修改这些控件不会堆出一串历史记录。
+- 监听 `popstate` 与 `hashchange`：浏览器前进、后退，或手动修改地址栏 hash，都会恢复对应视图与上下文。
+- 首次加载没有 hash 时不主动写入；发生第一次导航或控件调整后写入完整状态。缺省参数按适配器的默认主题 / 视口与初始减少动效处理。
+- 未知路径回退到总览；不存在的组件、场景或自定义页面 ID 会显示对应的“没有找到”空态。
+- URL 中无法匹配当前 `themes` / `viewports` 的 ID 会被忽略并回退默认值。
+
+如果宿主页面本身占用 hash，或不想让审查台修改地址，传入 `:sync-location="false"`；此时所有状态只保存在内存里。也可以只使用工具函数生成或解析链接：
+
+```ts
+import { parseReviewLocation, serializeReviewLocation } from '@infra/design-review'
+
+const hash = serializeReviewLocation({
+  route: { view: 'components', componentId: 'button' },
+  themeId: 'dark',
+  viewportId: 'fit',
+  reducedMotion: true,
+  density: 'compact',
+})
+// #/components/button?theme=dark&viewport=fit&motion=reduce&density=compact
+
+const parsed = parseReviewLocation(hash)
+```
+
+`DesignReviewAppProps.syncLocation?: boolean`（默认 `true`）。URL 只记录视图、选中条目、主题、视口、减少动效与列表密度；搜索 / 筛选条件、当前状态标签与“展开全部状态”不写入 URL。
+
 ## 视图与覆盖规则
 
-- **总览**：组件数、场景数、待评审（设计为“待评审”或“需修改”）、已通过、已实现（“已实现待验收”或“已验证”）、不一致（“漂移”）；并列出设计未通过项（按待评审 / 需修改 / 草稿 / 未设计优先排序）和实现待确认项。
-- **应用场景**：搜索（标题、ID、摘要）、设计状态（含“未通过”）、实现状态、一致性过滤；详情展示预览、入口、主流程、关键分支、退出路径、使用的组件与落地位置。
+- **总览**：组件数、场景数、待评审（设计为“待评审”或“需修改”）、已通过、已实现（“已实现待验收”或“已验证”）、不一致（“漂移”）；合计指标下方同时给出“组件 N · 场景 M”拆分，避免把两类对象混在一起理解；并列出设计未通过项（按待评审 / 需修改 / 草稿 / 未设计优先排序）和实现待确认项。
+- **应用场景**：搜索（标题、ID、摘要）、设计状态（含“未通过”）、实现状态、一致性过滤；详情先展示入口、横向主流程、关键分支、退出路径与使用的组件，再用状态标签切换预览；可以点“展开全部状态”并排核对。落地位置在预览之后。
 - **组件设计**：搜索（名称、ID、分类、摘要）、设计 / 实现 / 一致性过滤、分类过滤；详情展示预览、变体、状态、各规范分组、使用边界、落地位置与使用它的场景。
-- **覆盖与实现**：目录校验，以及以下七类由目录派生的视图，每项都可跳转：
+- **列表密度**：组件与场景列表共用顶部的“列表”选择（舒适 / 紧凑）。紧凑模式压缩行高、字号与摘要行数，不改变单条目的字段结构；选择会跨视图保留并写入 URL。
+- **覆盖与实现**：目录校验，以及以下七类由目录派生的视图，每项都可跳转；分组标题同时显示总数与“组件 / 场景”拆分：
 
 | 分组 | 条件 |
 |---|---|
@@ -328,6 +369,8 @@ interface DesignReviewAdapters {
 - 未通过的组件不进入业务实现；需要明知故犯时，把一致性标为 `drifted` 并在 `implementation.notes` 写明原因。
 - 实现后仍需复核一致性；审核结果改为 `consistent`，而不是自动认为“实现即通过”。
 - 本审查台不保存操作日志或审批人；如果项目需要，自己在仓库流程中记录。
+
+审查台不在页面内提供“通过 / 需修改”的写入或评论框，也不保存草稿意见。若希望现场逐项点选并留言，建议由项目自己的开发工具接入（例如把选中的条目与意见导出为 PR 评论 / 提交，或接到项目自有后端），避免 infra 变成跨项目的审批中心。若多个项目都需要，再评估在套件中增加可选的导出 / 回调接口，而不是内置共享审批存储。
 
 ## 导出
 
@@ -354,14 +397,16 @@ import {
   fidelityLabels,
   DEFAULT_VIEWPORTS,
   RESERVED_PAGE_IDS,
+  parseReviewLocation,
+  serializeReviewLocation,
 } from '@infra/design-review'
 ```
 
-类型（`DesignReviewCatalog`、`ComponentReviewEntry`、`ScenarioReviewEntry`、`ReviewState`、`DesignReviewAdapters` 等）从同一入口导出。`DesignReviewPreview` 可在自定义页面中复用，用来展示项目壳层或组件；`DesignReviewStatusBadges` 可复用在项目自己的实现映射页面。
+类型（`DesignReviewCatalog`、`ComponentReviewEntry`、`ScenarioReviewEntry`、`ReviewState`、`DesignReviewAdapters`、`DesignReviewAppProps`、`ReviewListDensity`、`ReviewLocationState`、`ReviewRoute` 等）从同一入口导出。`DesignReviewPreview` 可在自定义页面中复用，用来展示项目壳层或组件；`DesignReviewStatusBadges` 可复用在项目自己的实现映射页面。
 
 ## 当前限制
 
-- 视图/选中状态不写入 URL、不支持深链与浏览器后退；刷新重置。
+- URL 采用 hash；宿主页面自身占用 hash 时，设 `syncLocation: false`。搜索 / 筛选条件、当前状态标签与“展开全部状态”不在 URL 中。
 - 没有截图、像素对比或视觉回归；预览只验证真实组件在当前运行时的呈现。
 - 预览是同一页面的内联容器，不是 iframe，也不是独立运行时；对 `window` / `matchMedia` / `Teleport` / 全局样式的依赖需要项目自行适配。
 - 目录只是静态数据：不校验 `implementation.paths` 是否真实存在，也不验证路径与组件的实际对应关系。

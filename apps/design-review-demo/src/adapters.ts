@@ -22,6 +22,7 @@ export const adapters: DesignReviewAdapters = {
     { id: 'desktop', label: '桌面 1440', width: 1440 },
     { id: 'tablet', label: '平板 834', width: 834 },
     { id: 'phone', label: '窄屏 390', width: 390 },
+    { id: 'fit', label: '适应容器', width: 0, fit: true },
   ],
   defaultViewport: 'desktop',
   onViewportChange() {

@@ -45,7 +45,9 @@ const radii = [
 
     <div class="demo-context">
       <span class="demo-context__item">主题：<strong>{{ theme?.label ?? '未提供' }}</strong></span>
-      <span class="demo-context__item">视口：<strong>{{ viewport.width }}px</strong></span>
+      <span class="demo-context__item">
+        视口：<strong>{{ viewport.fit ? '适应容器' : `${viewport.width}px` }}</strong>
+      </span>
       <span class="demo-context__item">
         减少动态效果：<strong>{{ reducedMotion ? '开' : '关' }}</strong>
       </span>
@@ -57,7 +59,10 @@ const radii = [
       </button>
     </div>
 
-    <div class="demo-page__frame" :style="{ maxWidth: `${viewport.width}px` }">
+    <div
+      class="demo-page__frame"
+      :style="{ maxWidth: viewport.fit ? 'none' : `${viewport.width}px` }"
+    >
       <div class="demo-foundations__grid">
         <section class="demo-panel">
           <h3 class="demo-panel__title">色彩</h3>

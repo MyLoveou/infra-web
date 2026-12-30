@@ -14,6 +14,9 @@ const props = defineProps<{
 const { theme, viewport, reducedMotion } = useDesignReview()
 const preview = computed(() => rawComponent(props.component))
 const colorScheme = computed(() => theme.value?.mode ?? 'light')
+const canvasStyle = computed(() =>
+  viewport.value.fit ? { width: '100%' } : { width: `${viewport.value.width}px` },
+)
 </script>
 
 <template>
@@ -26,7 +29,9 @@ const colorScheme = computed(() => theme.value?.mode ?? 'light')
       <div
         class="dr-preview__canvas"
         data-testid="preview-canvas"
-        :style="{ width: `${viewport.width}px` }"
+        :style="canvasStyle"
+        :data-review-viewport="viewport.id"
+        :data-review-fit="viewport.fit ? 'true' : 'false'"
         :data-review-color-scheme="colorScheme"
         :data-review-theme="theme?.id"
         :data-review-reduced-motion="reducedMotion ? 'true' : 'false'"

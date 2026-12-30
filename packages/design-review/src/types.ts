@@ -99,8 +99,13 @@ export interface ReviewThemeOption {
 export interface ReviewViewport {
   id: string
   label: string
+  /** 固定宽度（px）；`fit` 为真时忽略该值。 */
   width: number
+  /** 适应预览容器宽度，而不是固定视口宽度。 */
+  fit?: boolean
 }
+
+export type ReviewListDensity = 'comfortable' | 'compact'
 
 export interface DesignReviewAdapters {
   themes?: ReviewThemeOption[]
@@ -135,6 +140,11 @@ export type ReviewCoreView = 'overview' | 'scenarios' | 'components' | 'coverage
 export interface DesignReviewAppProps {
   catalog: DesignReviewCatalog
   adapters?: DesignReviewAdapters
+  /**
+   * 把当前视图、选中项与预览 / 列表偏好写入 URL hash。
+   * 默认 true；宿主自己管理地址或不允许改 hash 时设为 false。
+   */
+  syncLocation?: boolean
 }
 
 export interface ReviewIssue {

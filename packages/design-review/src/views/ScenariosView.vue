@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import PreviewStage from '../components/PreviewStage.vue'
 import StatusBadges from '../components/StatusBadges.vue'
@@ -17,13 +17,16 @@ import type {
   ConsistencyStatus,
   DesignStatusFilter,
   ImplementationStatus,
+  ReviewListDensity,
   ReviewModel,
+  ReviewPreview,
   ScenarioReviewEntry,
 } from '../types'
 
 const props = defineProps<{
   model: ReviewModel
   selectedId?: string | null
+  density?: ReviewListDensity
 }>()
 
 const emit = defineEmits<{
@@ -58,6 +61,25 @@ const selected = computed<ScenarioReviewEntry | null>(() =>
 )
 
 const missingSelected = computed(() => Boolean(props.selectedId) && !selected.value)
+
+const previews = computed<ReviewPreview[]>(() => selected.value?.previews ?? [])
+const activePreviewId = ref<string | null>(null)
+const showAllPreviews = ref(false)
+const activePreview = computed<ReviewPreview | null>(
+  () => previews.value.find((preview) => preview.id === activePreviewId.value) ?? previews.value[0] ?? null,
+)
+
+function selectPreview(id: string): void {
+  activePreviewId.value = id
+  showAllPreviews.value = false
+}
+
+function resetPreviewSelection(): void {
+  showAllPreviews.value = false
+  activePreviewId.value = selected.value?.previews?.[0]?.id ?? null
+}
+
+watch(() => props.selectedId, resetPreviewSelection)
 
 const usedComponents = computed<ComponentReviewEntry[]>(() => {
   const scenario = selected.value
@@ -107,39 +129,38 @@ function stepCount(scenario: ScenarioReviewEntry): number {
       <section class="dr-panel">
         <header class="dr-panel__head">
           <div>
-            <h3 class="dr-panel__title">场景预览</h3>
-            <p class="dr-panel__meta">预览由业务项目提供；可在顶部切换主题、视口与减少动态效果。</p>
-          </div>
-        </header>
-        <div v-if="selected.previews?.length" class="dr-preview-stack">
-          <PreviewStage
-            v-for="preview in selected.previews"
-            :key="preview.id"
-            :component="preview.component"
-            :title="preview.title"
-            :description="preview.description"
-          />
-        </div>
-        <p v-else class="dr-empty">该场景尚未提供预览组件。</p>
-      </section>
-
-      <div class="dr-detail-grid">
-        <div class="dr-detail-column">
-          <section class="dr-panel">
             <h3 class="dr-panel__title">场景流程</h3>
-            <div v-if="selected.entry" class="dr-field-group">
-              <h4 class="dr-section-title">入口</h4>
-              <p class="dr-paragraph">{{ selected.entry }}</p>
-            </div>
-            <div v-if="selected.steps?.length" class="dr-field-group">
-              <h4 class="dr-section-title">主流程</h4>
-              <ol class="dr-steps">
-                <li v-for="(step, index) in selected.steps" :key="`${index}-${step.title}`">
+            <p class="dr-panel__meta">
+              入口、主流程、关键分支与退出路径；先看流程，再对照下方状态预览。
+            </p>
+          </div>
+          <span v-if="usedComponents.length" class="dr-pill">
+            使用 {{ usedComponents.length }} 个组件
+          </span>
+        </header>
+        <div class="dr-brief">
+          <div v-if="selected.entry" class="dr-field-group">
+            <h4 class="dr-section-title">入口</h4>
+            <p class="dr-paragraph">{{ selected.entry }}</p>
+          </div>
+
+          <div v-if="selected.steps?.length" class="dr-field-group">
+            <h4 class="dr-section-title">主流程</h4>
+            <ol class="dr-flow-steps">
+              <li v-for="(step, index) in selected.steps" :key="`${index}-${step.title}`">
+                <span class="dr-flow-step__index" aria-hidden="true">{{ index + 1 }}</span>
+                <span class="dr-flow-step__body">
                   <strong>{{ step.title }}</strong>
-                  <p v-if="step.description">{{ step.description }}</p>
-                </li>
-              </ol>
-            </div>
+                  <span v-if="step.description">{{ step.description }}</span>
+                </span>
+              </li>
+            </ol>
+          </div>
+
+          <div
+            v-if="selected.branches?.length || selected.exitPaths?.length"
+            class="dr-brief__grid"
+          >
             <div v-if="selected.branches?.length" class="dr-field-group">
               <h4 class="dr-section-title">关键分支</h4>
               <ul class="dr-bullets">
@@ -152,24 +173,11 @@ function stepCount(scenario: ScenarioReviewEntry): number {
                 <li v-for="path in selected.exitPaths" :key="path">{{ path }}</li>
               </ul>
             </div>
-            <p
-              v-if="
-                !selected.entry &&
-                !selected.steps?.length &&
-                !selected.branches?.length &&
-                !selected.exitPaths?.length
-              "
-              class="dr-empty"
-            >
-              尚未登记流程说明。
-            </p>
-          </section>
-        </div>
+          </div>
 
-        <div class="dr-detail-column">
-          <section class="dr-panel">
-            <h3 class="dr-panel__title">使用的组件</h3>
-            <div v-if="usedComponents.length" class="dr-chips">
+          <div v-if="usedComponents.length" class="dr-field-group">
+            <h4 class="dr-section-title">使用的组件</h4>
+            <div class="dr-chips">
               <button
                 v-for="component in usedComponents"
                 :key="component.id"
@@ -182,30 +190,96 @@ function stepCount(scenario: ScenarioReviewEntry): number {
                 <span class="dr-chip__meta">{{ component.category ?? component.id }}</span>
               </button>
             </div>
-            <p v-else class="dr-empty">尚未登记使用的组件。</p>
-          </section>
+          </div>
 
-          <section class="dr-panel">
-            <h3 class="dr-panel__title">落地位置</h3>
-            <template v-if="selected.implementation?.paths?.length">
-              <ul class="dr-code-list">
-                <li v-for="path in selected.implementation.paths" :key="path">
-                  <code>{{ path }}</code>
-                </li>
-              </ul>
-            </template>
-            <p v-if="selected.implementation?.notes" class="dr-paragraph">
-              {{ selected.implementation.notes }}
-            </p>
-            <p
-              v-if="!selected.implementation?.paths?.length && !selected.implementation?.notes"
-              class="dr-empty"
-            >
-              尚未登记实现位置。
-            </p>
-          </section>
+          <p
+            v-if="
+              !selected.entry &&
+              !selected.steps?.length &&
+              !selected.branches?.length &&
+              !selected.exitPaths?.length &&
+              !usedComponents.length
+            "
+            class="dr-empty"
+          >
+            尚未登记流程说明。
+          </p>
         </div>
-      </div>
+      </section>
+
+      <section class="dr-panel">
+        <header class="dr-panel__head">
+          <div>
+            <h3 class="dr-panel__title">状态预览</h3>
+            <p class="dr-panel__meta">
+              通过标签切换状态；需要并排核对时可展开全部。主题、视口与减少动态效果在顶部切换。
+            </p>
+          </div>
+          <button
+            v-if="previews.length > 1"
+            type="button"
+            class="dr-button dr-button--ghost"
+            data-testid="scenario-preview-toggle"
+            :aria-pressed="showAllPreviews"
+            @click="showAllPreviews = !showAllPreviews"
+          >
+            {{ showAllPreviews ? '逐个查看' : '展开全部状态' }}
+          </button>
+        </header>
+
+        <div
+          v-if="previews.length > 1"
+          class="dr-preview-tabs"
+          role="group"
+          aria-label="场景状态预览"
+        >
+          <button
+            v-for="preview in previews"
+            :key="preview.id"
+            type="button"
+            class="dr-preview-tab"
+            :aria-pressed="!showAllPreviews && activePreview?.id === preview.id"
+            :data-testid="`scenario-preview-tab-${preview.id}`"
+            @click="selectPreview(preview.id)"
+          >
+            {{ preview.title }}
+          </button>
+        </div>
+
+        <div v-if="showAllPreviews" class="dr-preview-stack">
+          <PreviewStage
+            v-for="preview in previews"
+            :key="preview.id"
+            :component="preview.component"
+            :title="preview.title"
+            :description="preview.description"
+          />
+        </div>
+        <div v-else-if="activePreview" class="dr-preview-stack">
+          <PreviewStage
+            :key="activePreview.id"
+            :component="activePreview.component"
+            :title="activePreview.title"
+            :description="activePreview.description"
+          />
+        </div>
+        <p v-else class="dr-empty">该场景尚未提供预览组件。</p>
+      </section>
+
+      <section class="dr-panel">
+        <h3 class="dr-panel__title">落地位置</h3>
+        <template v-if="selected.implementation?.paths?.length || selected.implementation?.notes">
+          <ul v-if="selected.implementation?.paths?.length" class="dr-code-list">
+            <li v-for="path in selected.implementation.paths" :key="path">
+              <code>{{ path }}</code>
+            </li>
+          </ul>
+          <p v-if="selected.implementation?.notes" class="dr-paragraph">
+            {{ selected.implementation.notes }}
+          </p>
+        </template>
+        <p v-else class="dr-empty">尚未登记实现位置。</p>
+      </section>
     </template>
 
     <template v-else-if="missingSelected">
@@ -269,7 +343,11 @@ function stepCount(scenario: ScenarioReviewEntry): number {
         </span>
       </div>
 
-      <ul v-if="filtered.length" class="dr-entry-list">
+      <ul
+        v-if="filtered.length"
+        class="dr-entry-list"
+        :class="{ 'dr-entry-list--compact': props.density === 'compact' }"
+      >
         <li v-for="scenario in filtered" :key="scenario.id">
           <button
             type="button"

@@ -3,13 +3,21 @@ import { computed } from 'vue'
 
 import StatusBadges from '../components/StatusBadges.vue'
 import { isImplemented } from '../model'
-import type { DesignStatus, ReviewModel, ReviewState } from '../types'
+import type { DesignStatus, ReviewCounts, ReviewModel, ReviewState } from '../types'
 
 interface OverviewItem {
   kind: 'component' | 'scenario'
   id: string
   title: string
   status: ReviewState
+}
+
+interface OverviewMetric {
+  id: 'scenarios' | 'components' | 'pending' | 'approved' | 'implemented' | 'drifted'
+  label: string
+  value: number
+  breakdown?: { components: number; scenarios: number }
+  warning?: boolean
 }
 
 const props = defineProps<{
@@ -57,6 +65,60 @@ const implementationTodo = computed(() =>
   ),
 )
 
+function countPending(counts: ReviewCounts): number {
+  return counts.design['in-review'] + counts.design['changes-requested']
+}
+
+function countImplemented(counts: ReviewCounts): number {
+  return counts.implementation.implemented + counts.implementation.verified
+}
+
+const metrics = computed<OverviewMetric[]>(() => {
+  const components = props.model.summary.components
+  const scenarios = props.model.summary.scenarios
+  return [
+    { id: 'scenarios', label: '应用场景', value: scenarios.total },
+    { id: 'components', label: '组件', value: components.total },
+    {
+      id: 'pending',
+      label: '待评审',
+      value: props.model.summary.pendingReview,
+      breakdown: {
+        components: countPending(components),
+        scenarios: countPending(scenarios),
+      },
+    },
+    {
+      id: 'approved',
+      label: '已通过',
+      value: props.model.summary.approved,
+      breakdown: {
+        components: components.design.approved,
+        scenarios: scenarios.design.approved,
+      },
+    },
+    {
+      id: 'implemented',
+      label: '已实现',
+      value: props.model.summary.implemented,
+      breakdown: {
+        components: countImplemented(components),
+        scenarios: countImplemented(scenarios),
+      },
+    },
+    {
+      id: 'drifted',
+      label: '不一致',
+      value: props.model.summary.drifted,
+      warning: props.model.summary.drifted > 0,
+      breakdown: {
+        components: components.consistency.drifted,
+        scenarios: scenarios.consistency.drifted,
+      },
+    },
+  ]
+})
+
 function openItem(item: OverviewItem): void {
   if (item.kind === 'component') {
     emit('open-component', item.id)
@@ -90,29 +152,22 @@ function openItem(item: OverviewItem): void {
     </div>
 
     <div class="dr-metrics" aria-label="审查进度指标">
-      <div class="dr-metric" data-testid="metric-scenarios">
-        <span class="dr-metric__label">应用场景</span>
-        <strong class="dr-metric__value">{{ props.model.summary.scenarios.total }}</strong>
-      </div>
-      <div class="dr-metric" data-testid="metric-components">
-        <span class="dr-metric__label">组件</span>
-        <strong class="dr-metric__value">{{ props.model.summary.components.total }}</strong>
-      </div>
-      <div class="dr-metric" data-testid="metric-pending">
-        <span class="dr-metric__label">待评审</span>
-        <strong class="dr-metric__value">{{ props.model.summary.pendingReview }}</strong>
-      </div>
-      <div class="dr-metric" data-testid="metric-approved">
-        <span class="dr-metric__label">已通过</span>
-        <strong class="dr-metric__value">{{ props.model.summary.approved }}</strong>
-      </div>
-      <div class="dr-metric" data-testid="metric-implemented">
-        <span class="dr-metric__label">已实现</span>
-        <strong class="dr-metric__value">{{ props.model.summary.implemented }}</strong>
-      </div>
-      <div class="dr-metric" :class="{ 'is-warning': props.model.summary.drifted > 0 }" data-testid="metric-drifted">
-        <span class="dr-metric__label">不一致</span>
-        <strong class="dr-metric__value">{{ props.model.summary.drifted }}</strong>
+      <div
+        v-for="metric in metrics"
+        :key="metric.id"
+        class="dr-metric"
+        :class="{ 'is-warning': metric.warning }"
+        :data-testid="`metric-${metric.id}`"
+      >
+        <span class="dr-metric__label">{{ metric.label }}</span>
+        <strong class="dr-metric__value">{{ metric.value }}</strong>
+        <span
+          v-if="metric.breakdown"
+          class="dr-metric__breakdown"
+          :data-testid="`metric-${metric.id}-breakdown`"
+        >
+          组件 {{ metric.breakdown.components }} · 场景 {{ metric.breakdown.scenarios }}
+        </span>
       </div>
     </div>
 

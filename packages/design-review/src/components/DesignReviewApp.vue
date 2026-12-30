@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { computed, provide, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 
 import { DEFAULT_VIEWPORTS } from '../constants'
 import { DESIGN_REVIEW_CONTEXT } from '../context'
+import { parseReviewLocation, serializeReviewLocation } from '../location'
+import type { ReviewLocationState, ReviewRoute } from '../location'
 import { buildReviewModel } from '../model'
 import { rawComponent } from '../raw'
 import type {
   DesignReviewAppProps,
   ReviewCoreView,
+  ReviewListDensity,
   ReviewThemeOption,
   ReviewViewport,
 } from '../types'
@@ -16,20 +19,21 @@ import CoverageView from '../views/CoverageView.vue'
 import OverviewView from '../views/OverviewView.vue'
 import ScenariosView from '../views/ScenariosView.vue'
 
-const props = defineProps<DesignReviewAppProps>()
+const props = withDefaults(defineProps<DesignReviewAppProps>(), { syncLocation: true })
 
+const syncLocation = computed(() => props.syncLocation !== false)
 const model = computed(() => buildReviewModel(props.catalog))
 const themes = computed<ReviewThemeOption[]>(() => props.adapters?.themes ?? [])
 const viewportOptions = computed<ReviewViewport[]>(() =>
   props.adapters?.viewports?.length ? props.adapters.viewports : [...DEFAULT_VIEWPORTS],
 )
 
-function initialThemeId(): string | null {
+function defaultThemeId(): string | null {
   const preferred = props.adapters?.defaultTheme
   return themes.value.find((theme) => theme.id === preferred)?.id ?? themes.value[0]?.id ?? null
 }
 
-function initialViewportId(): string {
+function defaultViewportId(): string {
   const preferred = props.adapters?.defaultViewport
   return (
     viewportOptions.value.find((viewport) => viewport.id === preferred)?.id ??
@@ -37,9 +41,69 @@ function initialViewportId(): string {
   )
 }
 
-const themeId = ref<string | null>(initialThemeId())
-const viewportId = ref<string>(initialViewportId())
-const reducedMotion = ref(Boolean(props.adapters?.initialReducedMotion))
+function resolveThemeId(preferred?: string): string | null {
+  if (preferred) {
+    const match = themes.value.find((theme) => theme.id === preferred)
+    if (match) {
+      return match.id
+    }
+  }
+  return defaultThemeId()
+}
+
+function resolveViewportId(preferred?: string): string {
+  if (preferred) {
+    const match = viewportOptions.value.find((viewport) => viewport.id === preferred)
+    if (match) {
+      return match.id
+    }
+  }
+  return defaultViewportId()
+}
+
+function parseInitialLocation(): ReviewLocationState | null {
+  if (!syncLocation.value || typeof window === 'undefined') {
+    return null
+  }
+  return parseReviewLocation(window.location.hash)
+}
+
+interface ViewState {
+  page: string
+  componentId: string | null
+  scenarioId: string | null
+}
+
+function viewStateFromLocation(location: ReviewLocationState | null): ViewState {
+  const route = location?.route
+  if (!route) {
+    return { page: 'overview', componentId: null, scenarioId: null }
+  }
+  if (route.view === 'components') {
+    return { page: 'components', componentId: route.componentId ?? null, scenarioId: null }
+  }
+  if (route.view === 'scenarios') {
+    return { page: 'scenarios', componentId: null, scenarioId: route.scenarioId ?? null }
+  }
+  if (route.view === 'page') {
+    return { page: `page:${route.pageId}`, componentId: null, scenarioId: null }
+  }
+  return { page: route.view, componentId: null, scenarioId: null }
+}
+
+const firstLocation = parseInitialLocation()
+const initialView = viewStateFromLocation(firstLocation)
+
+const themeId = ref<string | null>(resolveThemeId(firstLocation?.themeId))
+const viewportId = ref<string>(resolveViewportId(firstLocation?.viewportId))
+const reducedMotion = ref(
+  firstLocation?.reducedMotion ?? Boolean(props.adapters?.initialReducedMotion),
+)
+const listDensity = ref<ReviewListDensity>(firstLocation?.density ?? 'comfortable')
+
+const activePage = ref<string>(initialView.page)
+const selectedComponentId = ref<string | null>(initialView.componentId)
+const selectedScenarioId = ref<string | null>(initialView.scenarioId)
 
 const currentTheme = computed(
   () => themes.value.find((theme) => theme.id === themeId.value) ?? null,
@@ -50,34 +114,6 @@ const currentViewport = computed<ReviewViewport>(
     viewportOptions.value[0],
 )
 const colorScheme = computed(() => currentTheme.value?.mode ?? 'light')
-
-watch(
-  currentTheme,
-  (theme) => {
-    if (theme) {
-      props.adapters?.onThemeChange?.(theme)
-    }
-  },
-  { immediate: true },
-)
-watch(
-  currentViewport,
-  (viewport) => {
-    props.adapters?.onViewportChange?.(viewport)
-  },
-  { immediate: true },
-)
-watch(
-  reducedMotion,
-  (reduced) => {
-    props.adapters?.onReducedMotionChange?.(reduced)
-  },
-  { immediate: true },
-)
-
-const activePage = ref<string>('overview')
-const selectedComponentId = ref<string | null>(null)
-const selectedScenarioId = ref<string | null>(null)
 
 const customPages = computed(() => props.catalog.pages ?? [])
 const activeCustomPage = computed(() => {
@@ -103,37 +139,154 @@ const navItems = computed(() => [
   { key: 'coverage', label: '覆盖与实现', testid: 'nav-coverage' },
 ])
 
+function currentRoute(): ReviewRoute {
+  if (activePage.value === 'components') {
+    return selectedComponentId.value
+      ? { view: 'components', componentId: selectedComponentId.value }
+      : { view: 'components' }
+  }
+  if (activePage.value === 'scenarios') {
+    return selectedScenarioId.value
+      ? { view: 'scenarios', scenarioId: selectedScenarioId.value }
+      : { view: 'scenarios' }
+  }
+  if (activePage.value === 'coverage') {
+    return { view: 'coverage' }
+  }
+  if (activePage.value.startsWith('page:')) {
+    return { view: 'page', pageId: activePage.value.slice('page:'.length) }
+  }
+  return { view: 'overview' }
+}
+
+function currentLocation(): ReviewLocationState {
+  return {
+    route: currentRoute(),
+    themeId: themeId.value ?? undefined,
+    viewportId: viewportId.value,
+    reducedMotion: reducedMotion.value,
+    density: listDensity.value,
+  }
+}
+
+function writeLocation(push: boolean): void {
+  if (!syncLocation.value || typeof window === 'undefined') {
+    return
+  }
+  const next = serializeReviewLocation(currentLocation())
+  if (window.location.hash === next) {
+    return
+  }
+  if (push) {
+    window.history.pushState(null, '', next)
+  } else {
+    window.history.replaceState(null, '', next)
+  }
+}
+
+function applyLocation(location: ReviewLocationState): void {
+  const next = viewStateFromLocation(location)
+  activePage.value = next.page
+  selectedComponentId.value = next.componentId
+  selectedScenarioId.value = next.scenarioId
+  themeId.value = resolveThemeId(location.themeId)
+  viewportId.value = resolveViewportId(location.viewportId)
+  reducedMotion.value =
+    location.reducedMotion ?? Boolean(props.adapters?.initialReducedMotion)
+  listDensity.value = location.density ?? 'comfortable'
+}
+
+function readLocation(): void {
+  if (!syncLocation.value || typeof window === 'undefined') {
+    return
+  }
+  applyLocation(parseReviewLocation(window.location.hash))
+}
+
+watch(
+  currentTheme,
+  (theme) => {
+    if (theme) {
+      props.adapters?.onThemeChange?.(theme)
+    }
+  },
+  { immediate: true },
+)
+watch(
+  currentViewport,
+  (viewport) => {
+    props.adapters?.onViewportChange?.(viewport)
+  },
+  { immediate: true },
+)
+watch(
+  reducedMotion,
+  (reduced) => {
+    props.adapters?.onReducedMotionChange?.(reduced)
+  },
+  { immediate: true },
+)
+watch([themeId, viewportId, reducedMotion, listDensity], () => {
+  writeLocation(false)
+})
+
 function selectNav(key: string): void {
   activePage.value = key
   selectedComponentId.value = null
   selectedScenarioId.value = null
+  writeLocation(true)
 }
 
 function openComponent(id: string): void {
   activePage.value = 'components'
   selectedScenarioId.value = null
   selectedComponentId.value = id
+  writeLocation(true)
 }
 
 function openScenario(id: string): void {
   activePage.value = 'scenarios'
   selectedComponentId.value = null
   selectedScenarioId.value = id
+  writeLocation(true)
 }
 
 function openView(view: ReviewCoreView): void {
   activePage.value = view
   selectedComponentId.value = null
   selectedScenarioId.value = null
+  writeLocation(true)
 }
 
 function backToComponents(): void {
   selectedComponentId.value = null
+  writeLocation(true)
 }
 
 function backToScenarios(): void {
   selectedScenarioId.value = null
+  writeLocation(true)
 }
+
+function onLocationChange(): void {
+  readLocation()
+}
+
+onMounted(() => {
+  if (!syncLocation.value || typeof window === 'undefined') {
+    return
+  }
+  window.addEventListener('hashchange', onLocationChange)
+  window.addEventListener('popstate', onLocationChange)
+})
+
+onBeforeUnmount(() => {
+  if (typeof window === 'undefined') {
+    return
+  }
+  window.removeEventListener('hashchange', onLocationChange)
+  window.removeEventListener('popstate', onLocationChange)
+})
 
 provide(DESIGN_REVIEW_CONTEXT, {
   theme: currentTheme,
@@ -157,7 +310,7 @@ provide(DESIGN_REVIEW_CONTEXT, {
           {{ props.catalog.project.description }}
         </p>
       </div>
-      <div class="dr-toolbar" role="group" aria-label="预览控制">
+      <div class="dr-toolbar" role="group" aria-label="审查控制">
         <label v-if="themes.length" class="dr-field dr-field--inline">
           <span>主题</span>
           <select v-model="themeId" data-testid="theme-select" aria-label="预览主题">
@@ -172,6 +325,13 @@ provide(DESIGN_REVIEW_CONTEXT, {
             <option v-for="viewport in viewportOptions" :key="viewport.id" :value="viewport.id">
               {{ viewport.label }}
             </option>
+          </select>
+        </label>
+        <label class="dr-field dr-field--inline">
+          <span>列表</span>
+          <select v-model="listDensity" data-testid="density-select" aria-label="列表密度">
+            <option value="comfortable">舒适</option>
+            <option value="compact">紧凑</option>
           </select>
         </label>
         <label class="dr-check">
@@ -216,6 +376,7 @@ provide(DESIGN_REVIEW_CONTEXT, {
           v-else-if="activePage === 'scenarios'"
           :model="model"
           :selected-id="selectedScenarioId"
+          :density="listDensity"
           @open="openScenario"
           @back="backToScenarios"
           @open-component="openComponent"
@@ -224,6 +385,7 @@ provide(DESIGN_REVIEW_CONTEXT, {
           v-else-if="activePage === 'components'"
           :model="model"
           :selected-id="selectedComponentId"
+          :density="listDensity"
           @open="openComponent"
           @back="backToComponents"
           @open-scenario="openScenario"
