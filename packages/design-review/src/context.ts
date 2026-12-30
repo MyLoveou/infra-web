@@ -3,8 +3,10 @@ import { inject } from 'vue'
 
 import type {
   ReviewCoreView,
+  ReviewMotionMode,
   ReviewThemeOption,
   ReviewViewport,
+  ReviewZoom,
 } from './types'
 
 export interface DesignReviewContext {
@@ -12,7 +14,10 @@ export interface DesignReviewContext {
   themes: ComputedRef<ReviewThemeOption[]>
   viewport: ComputedRef<ReviewViewport>
   viewports: ComputedRef<ReviewViewport[]>
-  reducedMotion: Ref<boolean>
+  zoom: Ref<ReviewZoom>
+  motionMode: Ref<ReviewMotionMode>
+  motionScale: ComputedRef<number>
+  reducedMotion: ComputedRef<boolean>
   openComponent: (id: string) => void
   openScenario: (id: string) => void
   openView: (view: ReviewCoreView) => void

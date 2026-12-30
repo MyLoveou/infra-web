@@ -12,6 +12,7 @@ import type {
 
 import FoundationsPage from './pages/FoundationsPage.vue'
 import MappingPage from './pages/MappingPage.vue'
+import MotionPage from './pages/MotionPage.vue'
 import BatchBarGallery from './previews/BatchBarGallery.vue'
 import ButtonGallery from './previews/ButtonGallery.vue'
 import DialogGallery from './previews/DialogGallery.vue'
@@ -850,7 +851,10 @@ const baseCatalog: DesignReviewCatalog = {
   },
   components,
   scenarios,
-  pages: [{ id: 'foundations', title: '设计基础', component: FoundationsPage }],
+  pages: [
+    { id: 'foundations', title: '设计基础', component: FoundationsPage },
+    { id: 'motion', title: '动效拆解', component: MotionPage },
+  ],
 }
 
 const MappingView = defineComponent({

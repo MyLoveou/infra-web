@@ -11,8 +11,10 @@ import type {
   DesignReviewAppProps,
   ReviewCoreView,
   ReviewListDensity,
+  ReviewMotionMode,
   ReviewThemeOption,
   ReviewViewport,
+  ReviewZoom,
 } from '../types'
 import ComponentsView from '../views/ComponentsView.vue'
 import CoverageView from '../views/CoverageView.vue'
@@ -61,6 +63,13 @@ function resolveViewportId(preferred?: string): string {
   return defaultViewportId()
 }
 
+function resolveMotionMode(preferred?: ReviewMotionMode): ReviewMotionMode {
+  if (preferred) {
+    return preferred
+  }
+  return props.adapters?.initialReducedMotion ? 'reduce' : 'normal'
+}
+
 function parseInitialLocation(): ReviewLocationState | null {
   if (!syncLocation.value || typeof window === 'undefined') {
     return null
@@ -96,8 +105,9 @@ const initialView = viewStateFromLocation(firstLocation)
 
 const themeId = ref<string | null>(resolveThemeId(firstLocation?.themeId))
 const viewportId = ref<string>(resolveViewportId(firstLocation?.viewportId))
-const reducedMotion = ref(
-  firstLocation?.reducedMotion ?? Boolean(props.adapters?.initialReducedMotion),
+const zoom = ref<ReviewZoom>(firstLocation?.zoom ?? 'scale')
+const motionMode = ref<ReviewMotionMode>(
+  resolveMotionMode(firstLocation?.motionMode),
 )
 const listDensity = ref<ReviewListDensity>(firstLocation?.density ?? 'comfortable')
 
@@ -114,6 +124,10 @@ const currentViewport = computed<ReviewViewport>(
     viewportOptions.value[0],
 )
 const colorScheme = computed(() => currentTheme.value?.mode ?? 'light')
+const reducedMotion = computed(() => motionMode.value === 'reduce')
+const motionScale = computed(() =>
+  motionMode.value === 'reduce' ? 0.01 : motionMode.value === 'slow' ? 2 : 1,
+)
 
 const customPages = computed(() => props.catalog.pages ?? [])
 const activeCustomPage = computed(() => {
@@ -164,7 +178,8 @@ function currentLocation(): ReviewLocationState {
     route: currentRoute(),
     themeId: themeId.value ?? undefined,
     viewportId: viewportId.value,
-    reducedMotion: reducedMotion.value,
+    zoom: zoom.value,
+    motionMode: motionMode.value,
     density: listDensity.value,
   }
 }
@@ -191,8 +206,8 @@ function applyLocation(location: ReviewLocationState): void {
   selectedScenarioId.value = next.scenarioId
   themeId.value = resolveThemeId(location.themeId)
   viewportId.value = resolveViewportId(location.viewportId)
-  reducedMotion.value =
-    location.reducedMotion ?? Boolean(props.adapters?.initialReducedMotion)
+  zoom.value = location.zoom ?? 'scale'
+  motionMode.value = resolveMotionMode(location.motionMode)
   listDensity.value = location.density ?? 'comfortable'
 }
 
@@ -226,7 +241,7 @@ watch(
   },
   { immediate: true },
 )
-watch([themeId, viewportId, reducedMotion, listDensity], () => {
+watch([themeId, viewportId, zoom, motionMode, listDensity], () => {
   writeLocation(false)
 })
 
@@ -293,6 +308,9 @@ provide(DESIGN_REVIEW_CONTEXT, {
   themes,
   viewport: currentViewport,
   viewports: viewportOptions,
+  zoom,
+  motionMode,
+  motionScale,
   reducedMotion,
   openComponent,
   openScenario,
@@ -301,7 +319,14 @@ provide(DESIGN_REVIEW_CONTEXT, {
 </script>
 
 <template>
-  <div class="dr-app" :data-review-color-scheme="colorScheme">
+  <div
+    class="dr-app"
+    :data-review-color-scheme="colorScheme"
+    :data-review-motion="motionMode"
+    :data-review-reduced-motion="reducedMotion ? 'true' : 'false'"
+    :data-review-zoom="zoom"
+    :style="{ '--review-motion-scale': String(motionScale) }"
+  >
     <header class="dr-topbar">
       <div class="dr-brand">
         <p class="dr-brand__eyebrow">DESIGN REVIEW</p>
@@ -328,15 +353,32 @@ provide(DESIGN_REVIEW_CONTEXT, {
           </select>
         </label>
         <label class="dr-field dr-field--inline">
+          <span>查看</span>
+          <select
+            v-model="zoom"
+            data-testid="zoom-select"
+            aria-label="预览查看方式"
+            :disabled="currentViewport.fit"
+            :title="currentViewport.fit ? '适应容器按可用宽度重排，不使用缩放' : undefined"
+          >
+            <option value="scale">等比缩放</option>
+            <option value="actual">原始大小</option>
+          </select>
+        </label>
+        <label class="dr-field dr-field--inline">
           <span>列表</span>
           <select v-model="listDensity" data-testid="density-select" aria-label="列表密度">
             <option value="comfortable">舒适</option>
             <option value="compact">紧凑</option>
           </select>
         </label>
-        <label class="dr-check">
-          <input v-model="reducedMotion" type="checkbox" data-testid="motion-toggle" />
-          <span>减少动态效果</span>
+        <label class="dr-field dr-field--inline">
+          <span>动效</span>
+          <select v-model="motionMode" data-testid="motion-select" aria-label="动效模式">
+            <option value="normal">正常 1×</option>
+            <option value="slow">慢放 2×</option>
+            <option value="reduce">减少动态效果</option>
+          </select>
         </label>
       </div>
     </header>

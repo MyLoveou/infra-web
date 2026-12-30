@@ -6,13 +6,14 @@ describe('review location', () => {
   it('parses entry routes with preview and list context', () => {
     expect(
       parseReviewLocation(
-        '#/components/filter-bar?theme=dark&viewport=narrow&motion=reduce&density=compact',
+        '#/components/filter-bar?theme=dark&viewport=narrow&zoom=actual&motion=reduce&density=compact',
       ),
     ).toEqual({
       route: { view: 'components', componentId: 'filter-bar' },
       themeId: 'dark',
       viewportId: 'narrow',
-      reducedMotion: true,
+      zoom: 'actual',
+      motionMode: 'reduce',
       density: 'compact',
     })
     expect(parseReviewLocation('#/scenarios/image-library')).toEqual({
@@ -20,7 +21,12 @@ describe('review location', () => {
     })
     expect(parseReviewLocation('#/page/foundations?motion=full')).toEqual({
       route: { view: 'page', pageId: 'foundations' },
-      reducedMotion: false,
+      motionMode: 'normal',
+    })
+    expect(parseReviewLocation('#/overview?motion=slow&zoom=scale')).toEqual({
+      route: { view: 'overview' },
+      motionMode: 'slow',
+      zoom: 'scale',
     })
   })
 
@@ -35,7 +41,9 @@ describe('review location', () => {
 
   it('ignores unknown query values and keeps valid ones', () => {
     expect(
-      parseReviewLocation('#/overview?theme=&viewport=wide&motion=fast&density=loose&x=1'),
+      parseReviewLocation(
+        '#/overview?theme=&viewport=wide&zoom=weird&motion=fast&density=loose&x=1',
+      ),
     ).toEqual({
       route: { view: 'overview' },
       viewportId: 'wide',
@@ -47,12 +55,13 @@ describe('review location', () => {
       route: { view: 'components' as const, componentId: 'a/b c' },
       themeId: 'dark',
       viewportId: 'fit',
-      reducedMotion: false,
+      zoom: 'actual' as const,
+      motionMode: 'slow' as const,
       density: 'compact' as const,
     }
     const hash = serializeReviewLocation(state)
     expect(hash).toBe(
-      '#/components/a%2Fb%20c?theme=dark&viewport=fit&motion=full&density=compact',
+      '#/components/a%2Fb%20c?theme=dark&viewport=fit&zoom=actual&motion=slow&density=compact',
     )
     expect(parseReviewLocation(hash)).toEqual(state)
   })
@@ -65,9 +74,10 @@ describe('review location', () => {
     expect(
       serializeReviewLocation({
         route: { view: 'scenarios', scenarioId: 'search-filter' },
-        reducedMotion: true,
+        zoom: 'scale',
+        motionMode: 'reduce',
       }),
-    ).toBe('#/scenarios/search-filter?motion=reduce')
+    ).toBe('#/scenarios/search-filter?zoom=scale&motion=reduce')
     expect(serializeReviewLocation({ route: { view: 'overview' } })).toBe('#/overview')
   })
 })

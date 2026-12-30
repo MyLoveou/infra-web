@@ -1,4 +1,4 @@
-import type { ReviewListDensity } from './types'
+import type { ReviewListDensity, ReviewMotionMode, ReviewZoom } from './types'
 
 export type ReviewRoute =
   | { view: 'overview' }
@@ -11,7 +11,8 @@ export interface ReviewLocationState {
   route: ReviewRoute
   themeId?: string
   viewportId?: string
-  reducedMotion?: boolean
+  zoom?: ReviewZoom
+  motionMode?: ReviewMotionMode
   density?: ReviewListDensity
 }
 
@@ -50,7 +51,7 @@ function parseRoute(segments: string[]): ReviewRoute {
 
 /**
  * 解析审查台 hash，例如：
- * - `#/components/filter-bar?theme=dark&viewport=narrow&motion=reduce&density=compact`
+ * - `#/components/filter-bar?theme=dark&viewport=narrow&zoom=scale&motion=reduce&density=compact`
  * - `#/scenarios/image-library`
  * - `#/page/foundations`
  * 无法识别的路径回退到总览；未知参数被忽略。
@@ -82,11 +83,17 @@ export function parseReviewLocation(hash: string): ReviewLocationState {
   if (viewportId) {
     state.viewportId = viewportId
   }
+  const zoom = url.searchParams.get('zoom')
+  if (zoom === 'actual' || zoom === 'scale') {
+    state.zoom = zoom
+  }
   const motion = url.searchParams.get('motion')
   if (motion === 'reduce') {
-    state.reducedMotion = true
+    state.motionMode = 'reduce'
+  } else if (motion === 'slow') {
+    state.motionMode = 'slow'
   } else if (motion === 'full') {
-    state.reducedMotion = false
+    state.motionMode = 'normal'
   }
   const density = url.searchParams.get('density')
   if (density === 'comfortable' || density === 'compact') {
@@ -121,8 +128,11 @@ export function serializeReviewLocation(state: ReviewLocationState): string {
   if (state.viewportId) {
     params.set('viewport', state.viewportId)
   }
-  if (state.reducedMotion !== undefined) {
-    params.set('motion', state.reducedMotion ? 'reduce' : 'full')
+  if (state.zoom) {
+    params.set('zoom', state.zoom)
+  }
+  if (state.motionMode) {
+    params.set('motion', state.motionMode === 'normal' ? 'full' : state.motionMode)
   }
   if (state.density) {
     params.set('density', state.density)

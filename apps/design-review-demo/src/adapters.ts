@@ -19,10 +19,30 @@ export const adapters: DesignReviewAdapters = {
     document.documentElement.style.colorScheme = theme.mode
   },
   viewports: [
-    { id: 'desktop', label: '桌面 1440', width: 1440 },
-    { id: 'tablet', label: '平板 834', width: 834 },
-    { id: 'phone', label: '窄屏 390', width: 390 },
-    { id: 'fit', label: '适应容器', width: 0, fit: true },
+    {
+      id: 'desktop',
+      label: '桌面 1440',
+      width: 1440,
+      hint: '示例壳层：≥1001px 时侧栏 168px + 信息栏 282px；≤1000px 信息栏收窄到 240px。',
+    },
+    {
+      id: 'tablet',
+      label: '平板 834',
+      width: 834,
+      hint: '834px：侧栏仍在（148px）、信息栏收窄到 240px；≤800px 才隐藏侧栏并下移信息栏。',
+    },
+    {
+      id: 'phone',
+      label: '窄屏 390',
+      width: 390,
+      hint: '390px：侧栏隐藏，信息栏移到主区下方，卡片降为两列。',
+    },
+    {
+      id: 'fit',
+      label: '适应容器',
+      width: 0,
+      fit: true,
+    },
   ],
   defaultViewport: 'desktop',
   onViewportChange() {

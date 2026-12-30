@@ -11,8 +11,8 @@ Design Review Kit：给业务项目提供**组件审查台基础设施**的二�
 属于本包：
 
 - `DesignReviewCatalog` 类型与 `validateCatalog` / `summarizeCatalog` / `buildReviewModel` / 筛选函数。
-- `DesignReviewApp`：总览、应用场景、组件设计、覆盖与实现四个核心视图；搜索；按设计、实现、一致性过滤；场景与组件双向跳转；自定义页面；场景状态标签；列表密度；带组件 / 场景拆分的统计；URL 深链与浏览器历史。
-- `DesignReviewPreview`：带主题、视口、减少动效属性的内联预览容器；固定视口居中，`fit` 视口填满可用宽度。
+- `DesignReviewApp`：总览、应用场景、组件设计、覆盖与实现四个核心视图；搜索；按设计、实现、一致性过滤；场景与组件双向跳转；自定义页面；场景状态标签；列表密度；带组件 / 场景拆分的统计；等比缩放与每预览读数；正常 / 慢放 / 减少动效；URL 深链与浏览器历史。
+- `DesignReviewPreview`：带主题、视口、动效与查看方式属性的内联预览容器；固定视口居中、`fit` 视口填满可用宽度、`scale` 等比缩小，并显示测量读数条。
 - 主题 / 视口 / 减少动效适配器接口、给预览和自定义页面使用的 `useDesignReview()`，以及 `parseReviewLocation` / `serializeReviewLocation` 深链工具。
 - 中性的审查工具界面样式（`@infra/design-review/style.css`）。
 
@@ -250,9 +250,9 @@ interface DesignReviewAdapters {
   themes?: { id: string; label: string; mode: 'light' | 'dark' }[]
   defaultTheme?: string
   onThemeChange?: (theme: { id: string; label: string; mode: 'light' | 'dark' }) => void
-  viewports?: { id: string; label: string; width: number; fit?: boolean }[]
+  viewports?: { id: string; label: string; width: number; fit?: boolean; hint?: string }[]
   defaultViewport?: string
-  onViewportChange?: (viewport: { id: string; label: string; width: number; fit?: boolean }) => void
+  onViewportChange?: (viewport: { id: string; label: string; width: number; fit?: boolean; hint?: string }) => void
   initialReducedMotion?: boolean
   onReducedMotionChange?: (reduced: boolean) => void
 }
@@ -261,25 +261,34 @@ interface DesignReviewAdapters {
 - 未提供 `themes` 时不显示主题下拉；主题只用于预览与审查台配色。`onThemeChange` 在初始化与每次切换时调用，项目可在这里同步自己的真实主题入口。
 - 未提供 `viewports` 时默认 `宽屏 1440` / `窄屏 390` / `适应容器`；`onViewportChange` 同样在初始化与切换时调用。
 - 视口项可带 `fit: true`，此时忽略 `width`，预览容器填满可用宽度；`fit` 视口的 `width` 约定为 `0`。固定宽度视口小于可用宽度时居中显示。
+- 视口项可带 `hint`（项目自己的上下文说明，例如“≤960px 信息栏变为覆盖层”）；它会显示在预览读数条里，套件不内置任何项目断点说明。
 - `onReducedMotionChange` 在初始化与切换时调用。
-- `initialReducedMotion` 默认为 `false`；套件不会自动读取操作系统的 `prefers-reduced-motion`，需要时由项目读取系统偏好后传入初值。
+- 顶部“动效”选择有正常 1× / 慢放 2× / 减少动态效果三种模式。`initialReducedMotion` 为 `true` 时初始模式为“减少动态效果”，否则为“正常 1×”；套件不会自动读取操作系统的 `prefers-reduced-motion`，需要时由项目读取系统偏好后传入初值。只有“减少动态效果”这一维度会触发 `onReducedMotionChange`；慢放是审查用倍率。
 - 示例适配器见 [adapters.ts](../../apps/design-review-demo/src/adapters.ts)。
 
 ### 预览容器
 
-每个预览由 `DesignReviewPreview` 渲染在一个固定宽度的**内联容器**中，而不是 iframe。容器会设置：
+每个预览由 `DesignReviewPreview` 渲染在一个**内联容器**中，而不是 iframe。容器会设置：
 
 - `data-review-theme="<theme.id>"`；
 - `data-review-color-scheme="light" | "dark"`；
-- `data-review-reduced-motion="true" | "false"`；
-- `data-review-viewport="<viewport.id>"` 与 `data-review-fit="true" | "false"`；
+- `data-review-motion="normal" | "slow" | "reduce"` 与 `data-review-reduced-motion="true" | "false"`；
+- `data-review-viewport="<viewport.id>"`、`data-review-fit="true" | "false"` 与 `data-review-zoom="actual" | "scale"`；
+- `--review-motion-scale`（正常 `1`、慢放 `2`、减少 `0.01`）；
 - `style="width: <viewport.width>px"`（固定视口）或 `width: 100%`（`fit` 视口），以及 `container-type: inline-size`。
+
+### 查看方式、等比缩放与读数
+
+- **原始大小 / 等比缩放**：顶部“查看”在 `actual` 与 `scale` 之间切换，默认 `scale`。`scale` 保持设计宽度与容器查询不变，只在可用宽度不足时用 `transform: scale()` 缩小查看，不放大、不触发重排；`actual` 保持原始尺寸，超出时可横向滚动。`fit` 视口本身按可用宽度重排，此时“查看”控件禁用，读数显示“重排”。
+- **读数条**：每个预览底部显示 `设计` 宽、`可用` 宽、`显示` 宽、`缩放` 比例、`主题`、`动效` 模式，以及当前查看方式的说明与视口的 `hint`。读数来自实际测量（`ResizeObserver` + 窗口 resize），不是写死的值。
+- `computePreviewScale({ availableWidth, viewport, zoom })` 是导出的纯函数；套件内部用它计算 `scale = min(1, 可用宽度 / 设计宽度)`，可用宽度未知时返回 `1`。
+- 项目要显示“主内容宽 / 可见主区”等业务指标时，可以在自己的预览组件或自定义页面里测量并展示；套件只提供通用的预览容器测量，不内置项目布局概念。
 
 因此：
 
 - 预览样式应基于这些属性或 CSS 容器查询（`@container`）编写，而不是依赖浏览器窗口宽度。示例的壳层折叠全部由容器查询驱动。
 - 使用 `window.matchMedia(...)`、`window.innerWidth`、`vw` 或直接监听窗口尺寸的组件，**不会**因为顶部视口下拉自动切换。需要为预览提供基于容器查询的样式，或在外层包一个由 `useDesignReview()` 驱动的预览适配层。
-- “减少动态效果”不会修改操作系统的 `prefers-reduced-motion`；项目样式应额外响应 `[data-review-reduced-motion='true']`（示例 demo 的 CSS 即如此）。
+- 动效模式不会修改操作系统的 `prefers-reduced-motion`。项目样式应响应 `[data-review-reduced-motion='true']` 停止动效，并让有时长的过渡 / 循环动画乘以 `var(--review-motion-scale, 1)`；使用 WAAPI 或 JS 时长时，读取 `useDesignReview().motionScale` 或 `motionMode` 即可。示例 demo 的样式与“动效拆解”页按此实现。
 - 预览组件运行在审查台同一个页面与 JS 环境中，没有样式或脚本沙箱。请把预览样式限制在自己的作用域内，避免全局重置；真实 `Teleport` 到 `body` 的弹窗、下拉、Toast 会脱离预览容器，需要提供容器挂载点或预览专用包装。
 - 审查台不会接管预览内部的事件、焦点或键盘。需要打开业务弹窗的预览请自行处理焦点与 Esc；示例中的确认弹窗已实现初始焦点（落在“取消”）、Esc 取消、Tab 循环与关闭后的焦点归还，设置弹窗为常驻预览，不含焦点管理。
 
@@ -295,7 +304,10 @@ interface DesignReviewAdapters {
   themes: ComputedRef<ReviewThemeOption[]>
   viewport: ComputedRef<ReviewViewport>
   viewports: ComputedRef<ReviewViewport[]>
-  reducedMotion: Ref<boolean>
+  zoom: Ref<ReviewZoom>
+  motionMode: Ref<ReviewMotionMode>
+  motionScale: ComputedRef<number>
+  reducedMotion: ComputedRef<boolean>
   openComponent: (id: string) => void
   openScenario: (id: string) => void
   openView: (view: 'overview' | 'scenarios' | 'components' | 'coverage') => void
@@ -313,13 +325,13 @@ interface DesignReviewAdapters {
 - `#/components`、`#/components/demo-button`
 - `#/scenarios`、`#/scenarios/image-library`
 - `#/page/foundations`
-- 查询参数：`theme=dark`、`viewport=phone`、`motion=reduce|full`、`density=compact|comfortable`
+- 查询参数：`theme=dark`、`viewport=phone`、`zoom=actual|scale`、`motion=reduce|slow|full`、`density=compact|comfortable`
 
 行为：
 
-- 进入页面时解析 hash；之后视图 / 条目跳转用 `history.pushState`，主题、视口、减少动效与列表密度变化用 `replaceState`，修改这些控件不会堆出一串历史记录。
+- 进入页面时解析 hash；之后视图 / 条目跳转用 `history.pushState`，主题、视口、查看方式、动效与列表密度变化用 `replaceState`，修改这些控件不会堆出一串历史记录。
 - 监听 `popstate` 与 `hashchange`：浏览器前进、后退，或手动修改地址栏 hash，都会恢复对应视图与上下文。
-- 首次加载没有 hash 时不主动写入；发生第一次导航或控件调整后写入完整状态。缺省参数按适配器的默认主题 / 视口与初始减少动效处理。
+- 首次加载没有 hash 时不主动写入；发生第一次导航或控件调整后写入完整状态。缺省参数按适配器的默认主题 / 视口、等比缩放、默认动效（若初始减少动效则为 `reduce`）与舒适密度处理。
 - 未知路径回退到总览；不存在的组件、场景或自定义页面 ID 会显示对应的“没有找到”空态。
 - URL 中无法匹配当前 `themes` / `viewports` 的 ID 会被忽略并回退默认值。
 
@@ -332,15 +344,16 @@ const hash = serializeReviewLocation({
   route: { view: 'components', componentId: 'button' },
   themeId: 'dark',
   viewportId: 'fit',
-  reducedMotion: true,
+  zoom: 'scale',
+  motionMode: 'reduce',
   density: 'compact',
 })
-// #/components/button?theme=dark&viewport=fit&motion=reduce&density=compact
+// #/components/button?theme=dark&viewport=fit&zoom=scale&motion=reduce&density=compact
 
 const parsed = parseReviewLocation(hash)
 ```
 
-`DesignReviewAppProps.syncLocation?: boolean`（默认 `true`）。URL 只记录视图、选中条目、主题、视口、减少动效与列表密度；搜索 / 筛选条件、当前状态标签与“展开全部状态”不写入 URL。
+`DesignReviewAppProps.syncLocation?: boolean`（默认 `true`）。URL 只记录视图、选中条目、主题、视口、查看方式、动效模式与列表密度；搜索 / 筛选条件、当前状态标签与“展开全部状态”不写入 URL。
 
 ## 视图与覆盖规则
 
@@ -399,10 +412,11 @@ import {
   RESERVED_PAGE_IDS,
   parseReviewLocation,
   serializeReviewLocation,
+  computePreviewScale,
 } from '@infra/design-review'
 ```
 
-类型（`DesignReviewCatalog`、`ComponentReviewEntry`、`ScenarioReviewEntry`、`ReviewState`、`DesignReviewAdapters`、`DesignReviewAppProps`、`ReviewListDensity`、`ReviewLocationState`、`ReviewRoute` 等）从同一入口导出。`DesignReviewPreview` 可在自定义页面中复用，用来展示项目壳层或组件；`DesignReviewStatusBadges` 可复用在项目自己的实现映射页面。
+类型（`DesignReviewCatalog`、`ComponentReviewEntry`、`ScenarioReviewEntry`、`ReviewState`、`DesignReviewAdapters`、`DesignReviewAppProps`、`ReviewListDensity`、`ReviewZoom`、`ReviewMotionMode`、`ReviewLocationState`、`ReviewRoute` 等）从同一入口导出。`DesignReviewPreview` 可在自定义页面中复用，用来展示项目壳层或组件；`DesignReviewStatusBadges` 可复用在项目自己的实现映射页面。
 
 ## 当前限制
 
@@ -412,6 +426,7 @@ import {
 - 目录只是静态数据：不校验 `implementation.paths` 是否真实存在，也不验证路径与组件的实际对应关系。
 - 映射粒度是组件 / 场景条目；`specs` 等规范字段是说明文字，套件不提供逐条规范到代码的映射。示例的“实现映射”页按条目汇总并指向实现文件。
 - 不提供目录编辑、拖拽排序、批量审批或导出报告。
+- 等比缩放用 `transform` 缩小预览，实际布局、容器查询和命中区域按设计宽度处理；它不能替代真实窄视口 / `fit` 视口下的重排验收。项目没有接入 `--review-motion-scale` 或 `motionScale` 的动画不会随慢放变化。
 
 ## 开发与示例
 

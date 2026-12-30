@@ -103,9 +103,14 @@ export interface ReviewViewport {
   width: number
   /** 适应预览容器宽度，而不是固定视口宽度。 */
   fit?: boolean
+  /** 项目提供的上下文提示，显示在预览读数条中。 */
+  hint?: string
 }
 
 export type ReviewListDensity = 'comfortable' | 'compact'
+/** `actual`：原始设计宽度，可横向滚动；`scale`：保持设计宽度，按可用宽度等比缩小。 */
+export type ReviewZoom = 'actual' | 'scale'
+export type ReviewMotionMode = 'normal' | 'slow' | 'reduce'
 
 export interface DesignReviewAdapters {
   themes?: ReviewThemeOption[]

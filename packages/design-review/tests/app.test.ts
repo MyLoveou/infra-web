@@ -53,6 +53,18 @@ const StatefulPreview = defineComponent({
   },
 })
 
+const MotionProbePreview = defineComponent({
+  setup() {
+    const { motionMode, motionScale, reducedMotion } = useDesignReview()
+    return () =>
+      h(
+        'div',
+        { class: 'motion-probe' },
+        `${motionMode.value}|${motionScale.value}|${reducedMotion.value}`,
+      )
+  },
+})
+
 const FoundationsPage = defineComponent({
   setup() {
     const { theme, viewport, openComponent } = useDesignReview()
@@ -180,8 +192,8 @@ function makeHarness(): {
       defaultTheme: 'light',
       onThemeChange,
       viewports: [
-        { id: 'wide', label: '宽屏', width: 1440 },
-        { id: 'narrow', label: '窄屏', width: 390 },
+        { id: 'wide', label: '宽屏', width: 1440, hint: '宽屏提示：侧栏与信息栏同时显示。' },
+        { id: 'narrow', label: '窄屏', width: 390, hint: '窄屏提示：侧栏隐藏，信息栏下移。' },
         { id: 'fit', label: '适应容器', width: 0, fit: true },
       ],
       defaultViewport: 'wide',
@@ -255,6 +267,10 @@ describe('DesignReviewApp component review', () => {
     expect(wrapper.get('[data-testid="preview-canvas"]').attributes('style')).toContain(
       'width: 1440px',
     )
+    expect(wrapper.get('[data-testid="preview-readout"] [data-readout="design"]').text()).toBe(
+      '1440px',
+    )
+    expect(wrapper.get('[data-testid="preview-readout"]').text()).toContain('宽屏提示')
     expect(wrapper.text()).toContain('src/components/FilterBar.vue')
 
     await wrapper.get('[data-testid="theme-select"]').setValue('dark')
@@ -269,11 +285,12 @@ describe('DesignReviewApp component review', () => {
     expect(wrapper.get('[data-testid="preview-canvas"]').attributes('style')).toContain(
       'width: 390px',
     )
+    expect(wrapper.get('[data-testid="preview-readout"]').text()).toContain('窄屏提示')
     expect(onViewportChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'narrow', width: 390 }),
     )
 
-    await wrapper.get('[data-testid="motion-toggle"]').setValue(true)
+    await wrapper.get('[data-testid="motion-select"]').setValue('reduce')
     expect(wrapper.get('.probe').text()).toBe('dark|390|true')
     expect(
       wrapper.get('[data-testid="preview-canvas"]').attributes('data-review-reduced-motion'),
@@ -373,6 +390,50 @@ describe('DesignReviewApp component review', () => {
     expect(canvas.attributes('style')).toContain('width: 100%')
     expect(canvas.attributes('data-review-fit')).toBe('true')
     expect(canvas.attributes('data-review-viewport')).toBe('fit')
+    expect(wrapper.get('[data-testid="zoom-select"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('uses the scaled readout by default and can switch to actual size', async () => {
+    const { wrapper } = mountApp()
+    await wrapper.get('[data-testid="nav-components"]').trigger('click')
+    await wrapper.get('[data-testid="component-item-filter-bar"]').trigger('click')
+
+    const canvas = wrapper.get('[data-testid="preview-canvas"]')
+    const readout = wrapper.get('[data-testid="preview-readout"]')
+    expect(canvas.attributes('data-review-zoom')).toBe('scale')
+    expect(readout.get('[data-readout="design"]').text()).toBe('1440px')
+    expect(readout.get('[data-readout="scale"]').text()).toBe('100%')
+
+    await wrapper.get('[data-testid="zoom-select"]').setValue('actual')
+    expect(canvas.attributes('data-review-zoom')).toBe('actual')
+    expect(readout.text()).toContain('原始大小：按设计宽度显示')
+  })
+
+  it('offers slow and reduced motion through the preview context', async () => {
+    const catalog = makeCatalog()
+    catalog.components[0].previews = [
+      { id: 'motion', title: '动效', component: MotionProbePreview },
+    ]
+    const harness = makeHarness()
+    const wrapper = mount(DesignReviewApp, {
+      props: { catalog, adapters: harness.adapters, syncLocation: false },
+    })
+    await wrapper.get('[data-testid="nav-components"]').trigger('click')
+    await wrapper.get('[data-testid="component-item-button"]').trigger('click')
+
+    expect(wrapper.get('.motion-probe').text()).toBe('normal|1|false')
+    expect(wrapper.get('[data-testid="preview-readout"]').text()).toContain('正常 1×')
+
+    await wrapper.get('[data-testid="motion-select"]').setValue('slow')
+    expect(wrapper.get('.motion-probe').text()).toBe('slow|2|false')
+    expect(wrapper.get('[data-testid="preview-canvas"]').attributes('data-review-motion')).toBe('slow')
+    expect(wrapper.get('[data-testid="preview-readout"]').text()).toContain('慢放 2×')
+    expect(harness.onReducedMotionChange).toHaveBeenLastCalledWith(false)
+
+    await wrapper.get('[data-testid="motion-select"]').setValue('reduce')
+    expect(wrapper.get('.motion-probe').text()).toBe('reduce|0.01|true')
+    expect(wrapper.get('[data-testid="preview-readout"]').text()).toContain('减少')
+    expect(harness.onReducedMotionChange).toHaveBeenLastCalledWith(true)
   })
 
   it('shares compact list density between the component and scenario lists', async () => {
@@ -452,7 +513,7 @@ describe('DesignReviewApp URL state', () => {
     window.history.replaceState(
       null,
       '',
-      '/#/components/filter-bar?theme=dark&viewport=narrow&motion=reduce&density=compact',
+      '/#/components/filter-bar?theme=dark&viewport=narrow&zoom=actual&motion=reduce&density=compact',
     )
     const harness = makeHarness()
     const wrapper = mount(DesignReviewApp, {
@@ -463,8 +524,9 @@ describe('DesignReviewApp URL state', () => {
     expect(wrapper.get('.probe').text()).toBe('dark|390|true')
     expect((wrapper.get('[data-testid="theme-select"]').element as HTMLSelectElement).value).toBe('dark')
     expect((wrapper.get('[data-testid="viewport-select"]').element as HTMLSelectElement).value).toBe('narrow')
+    expect((wrapper.get('[data-testid="zoom-select"]').element as HTMLSelectElement).value).toBe('actual')
     expect((wrapper.get('[data-testid="density-select"]').element as HTMLSelectElement).value).toBe('compact')
-    expect((wrapper.get('[data-testid="motion-toggle"]').element as HTMLInputElement).checked).toBe(true)
+    expect((wrapper.get('[data-testid="motion-select"]').element as HTMLSelectElement).value).toBe('reduce')
     expect(harness.onThemeChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'dark' }),
     )
@@ -483,28 +545,38 @@ describe('DesignReviewApp URL state', () => {
 
     await wrapper.get('[data-testid="nav-components"]').trigger('click')
     expect(window.location.hash).toBe(
-      '#/components?theme=light&viewport=wide&motion=full&density=comfortable',
+      '#/components?theme=light&viewport=wide&zoom=scale&motion=full&density=comfortable',
     )
 
     await wrapper.get('[data-testid="component-item-button"]').trigger('click')
     expect(window.location.hash).toBe(
-      '#/components/button?theme=light&viewport=wide&motion=full&density=comfortable',
+      '#/components/button?theme=light&viewport=wide&zoom=scale&motion=full&density=comfortable',
     )
 
     await wrapper.get('[data-testid="density-select"]').setValue('compact')
     expect(window.location.hash).toBe(
-      '#/components/button?theme=light&viewport=wide&motion=full&density=compact',
+      '#/components/button?theme=light&viewport=wide&zoom=scale&motion=full&density=compact',
     )
 
     await wrapper.get('[data-testid="theme-select"]').setValue('dark')
     expect(window.location.hash).toBe(
-      '#/components/button?theme=dark&viewport=wide&motion=full&density=compact',
+      '#/components/button?theme=dark&viewport=wide&zoom=scale&motion=full&density=compact',
+    )
+
+    await wrapper.get('[data-testid="zoom-select"]').setValue('actual')
+    expect(window.location.hash).toBe(
+      '#/components/button?theme=dark&viewport=wide&zoom=actual&motion=full&density=compact',
+    )
+
+    await wrapper.get('[data-testid="motion-select"]').setValue('slow')
+    expect(window.location.hash).toBe(
+      '#/components/button?theme=dark&viewport=wide&zoom=actual&motion=slow&density=compact',
     )
 
     window.history.replaceState(
       null,
       '',
-      '/#/scenarios/search?theme=light&viewport=narrow&motion=reduce&density=comfortable',
+      '/#/scenarios/search?theme=light&viewport=narrow&zoom=scale&motion=reduce&density=comfortable',
     )
     window.dispatchEvent(new Event('hashchange'))
     await nextTick()
@@ -512,7 +584,8 @@ describe('DesignReviewApp URL state', () => {
     expect(wrapper.get('h2').text()).toBe('搜索与筛选')
     expect((wrapper.get('[data-testid="theme-select"]').element as HTMLSelectElement).value).toBe('light')
     expect((wrapper.get('[data-testid="viewport-select"]').element as HTMLSelectElement).value).toBe('narrow')
+    expect((wrapper.get('[data-testid="zoom-select"]').element as HTMLSelectElement).value).toBe('scale')
     expect((wrapper.get('[data-testid="density-select"]').element as HTMLSelectElement).value).toBe('comfortable')
-    expect((wrapper.get('[data-testid="motion-toggle"]').element as HTMLInputElement).checked).toBe(true)
+    expect((wrapper.get('[data-testid="motion-select"]').element as HTMLSelectElement).value).toBe('reduce')
   })
 })

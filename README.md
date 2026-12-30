@@ -113,7 +113,7 @@ http.setTokens({ access, refresh })
 
 ## 设计审查台（`@infra/design-review`）
 
-套件只提供审查机制：目录数据契约与校验、覆盖计算、预览容器、主题 / 视口 / 减少动效控制、总览 / 场景 / 组件 / 覆盖四个视图、场景与组件双向跳转、场景状态标签、列表密度、URL 深链与浏览器历史、自定义页面和 `useDesignReview()` 上下文。**项目的令牌、主题、字体、布局、组件、场景、示例数据、规范页面与审查状态都由项目自己提供**，并保存在各自的仓库中。
+套件只提供审查机制：目录数据契约与校验、覆盖计算、预览容器、主题 / 视口 / 减少动效控制、等比缩放与测量读数、正常 / 慢放动效、总览 / 场景 / 组件 / 覆盖四个视图、场景与组件双向跳转、场景状态标签、列表密度、URL 深链与浏览器历史、自定义页面和 `useDesignReview()` 上下文。**项目的令牌、主题、字体、布局、组件、场景、示例数据、规范页面与审查状态都由项目自己提供**，并保存在各自的仓库中。
 
 每个项目使用自己的开发期独立入口（独立 Vite 配置，不注册正式路由、菜单或生产包）运行自己的审查台。审查台之间不共享数据、ID、导航或审批状态，没有中心服务或跨项目注册表。
 
@@ -165,7 +165,7 @@ pnpm add https://github.com/MyLoveou/infra-web/releases/download/vX.Y.Z/infra-de
 - Composables：`useAsync`、`usePagedList`、`useListRouteQuery`、`useListReturnStash`、`useDebouncedRef`、`useClipboard`、`useToast`、`useSelection`、`useAutoRefresh`。
 - 组件：`AppListShell`、`AppFormShell`、`AppPager`、`AppPagination`、`AppEmptyState`、`AppErrorState`、`AppReadonlyBanner`、`AppConfirmDialog`、`AppToastHost`、`AppImageUrlWithUpload`、`AppViewSwitch`、`AppMediaCard`。
 - 指令：`vClickOutside`。
-- `@infra/design-review`：`DesignReviewApp`、`DesignReviewPreview`、`DesignReviewStatusBadges`、`useDesignReview`；catalog 校验、统计、筛选与覆盖计算；场景状态标签、列表密度、URL 深链；23 条测试。
+- `@infra/design-review`：`DesignReviewApp`、`DesignReviewPreview`、`DesignReviewStatusBadges`、`useDesignReview`；catalog 校验、统计、筛选与覆盖计算；场景状态标签、列表密度、URL 深链、等比缩放与读数、慢放动效；27 条测试。
 
 ## 从 `资源管理器` 迁移
 

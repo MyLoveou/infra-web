@@ -128,7 +128,7 @@ const radii = [
         <section class="demo-panel">
           <h3 class="demo-panel__title">动效</h3>
           <p class="demo-panel__meta">
-            快速 120ms · 过渡 180ms · 强调 320ms。减少动态效果开启后，过渡与循环动画停止。
+            快速 120ms · 过渡 180ms · 强调 320ms。顶部“动效”可切换正常 1× / 慢放 2× / 减少动态效果；更多样张见“动效拆解”页面。
           </p>
           <div class="demo-motion-demo" aria-hidden="true">
             <span class="demo-motion-demo__dot" />
