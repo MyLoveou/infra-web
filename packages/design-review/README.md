@@ -29,7 +29,7 @@ Design Review Kit：给业务项目提供**组件审查台基础设施**的二�
 与 `@infra/vue` 一样，本包随 `infra-web` 构建和发布：仓库打 `vX.Y.Z` tag 后，CI 将 `@infra/vue` 与 `@infra/design-review` 分别构建并打包，`.tgz` 作为 GitHub Release 附件发布。接入项目把它当普通依赖声明并锁定版本，不新增专用分发渠道。
 
 ```bash
-# 下一次带本包的 Release 发布后，按实际版本替换 URL 中的版本号
+# v0.6.0 起随 infra-web 发布，按实际版本替换 URL 中的版本号
 pnpm add https://github.com/MyLoveou/infra-web/releases/download/vX.Y.Z/infra-design-review-X.Y.Z.tgz
 ```
 
@@ -40,7 +40,7 @@ import { DesignReviewApp } from '@infra/design-review'
 import '@infra/design-review/style.css'
 ```
 
-> 当前开发状态：包已包含在 `infra-web` 的构建与 CI 打包中，但本次没有打新 tag 或发布新版本；`v0.5.0` Release 只有 `infra-vue-0.5.0.tgz`。
+> 当前版本：`v0.6.0` Release 包含 `infra-vue-0.6.0.tgz` 与 `infra-design-review-0.6.0.tgz`；更早的 `v0.5.0` 只有 `infra-vue-0.5.0.tgz`。
 
 ## 接入：独立开发入口
 
@@ -99,7 +99,7 @@ createApp({
 }).mount('#app')
 ```
 
-也可以像 [示例应用](../../apps/design-review-demo/src/App.vue) 一样使用单文件组件。
+也可以使用单文件组件组织 `DesignReviewApp` 的挂载。
 
 隔离要求：
 
@@ -187,7 +187,7 @@ interface ScenarioReviewEntry {
 
 页面是普通 Vue 组件，通过 `useDesignReview()` 读取当前主题、视口与减少动效，并可调用 `openComponent` / `openScenario` / `openView`。自定义页面不能使用保留 ID：`overview`、`scenarios`、`components`、`coverage`。
 
-示例应用里的 [设计基础](../../apps/design-review-demo/src/pages/FoundationsPage.vue)、[动效拆解](../../apps/design-review-demo/src/pages/MotionPage.vue) 与 [实现映射](../../apps/design-review-demo/src/pages/MappingPage.vue) 展示了三种推荐用法：前者演示项目令牌与壳层规范，第二个演示可慢放的动效样张，后者从 catalog 派生缺项与落地位置表。
+推荐用 `pages` 放三类项目页面：设计基础 / 令牌与壳层、动效拆解（可结合 `motionScale` 做慢放样张）、实现映射（用 `buildReviewModel` 与 `getComponentGaps` / `getScenarioGaps` 派生缺项与落地位置）。
 
 ### 一个最小示例
 
@@ -225,7 +225,7 @@ const catalog: DesignReviewCatalog = {
 }
 ```
 
-`preview.component` 是无 props 的 Vue 组件。需要 props 变体时，在项目内用 `defineComponent({ setup: () => () => h(Scene, { mode: 'empty' }) })` 包装；示例应用对“加载中 / 空库 / 失败”等状态即采用此方式。
+`preview.component` 是无 props 的 Vue 组件。需要 props 变体时，在项目内用 `defineComponent({ setup: () => () => h(Scene, { mode: 'empty' }) })` 包装即可。
 
 ### 校验
 
@@ -259,7 +259,6 @@ interface DesignReviewAdapters {
 - 视口项可带 `hint`（项目自己的上下文说明，例如“≤960px 信息栏变为覆盖层”）；它会显示在预览读数条里，套件不内置任何项目断点说明。
 - `onReducedMotionChange` 在初始化与切换时调用。
 - 顶部“动效”选择有正常 1× / 慢放 2× / 减少动态效果三种模式。`initialReducedMotion` 为 `true` 时初始模式为“减少动态效果”，否则为“正常 1×”；套件不会自动读取操作系统的 `prefers-reduced-motion`，需要时由项目读取系统偏好后传入初值。只有“减少动态效果”这一维度会触发 `onReducedMotionChange`；慢放是审查用倍率。
-- 示例适配器见 [adapters.ts](../../apps/design-review-demo/src/adapters.ts)。
 
 ### 预览容器
 
@@ -281,11 +280,11 @@ interface DesignReviewAdapters {
 
 因此：
 
-- 预览样式应基于这些属性或 CSS 容器查询（`@container`）编写，而不是依赖浏览器窗口宽度。示例的壳层折叠全部由容器查询驱动。
+- 预览样式应基于这些属性或 CSS 容器查询（`@container`）编写，而不是依赖浏览器窗口宽度；壳层折叠应由容器查询驱动。
 - 使用 `window.matchMedia(...)`、`window.innerWidth`、`vw` 或直接监听窗口尺寸的组件，**不会**因为顶部视口下拉自动切换。需要为预览提供基于容器查询的样式，或在外层包一个由 `useDesignReview()` 驱动的预览适配层。
-- 动效模式不会修改操作系统的 `prefers-reduced-motion`。项目样式应响应 `[data-review-reduced-motion='true']` 停止动效，并让有时长的过渡 / 循环动画乘以 `var(--review-motion-scale, 1)`；使用 WAAPI 或 JS 时长时，读取 `useDesignReview().motionScale` 或 `motionMode` 即可。示例 demo 的样式与“动效拆解”页按此实现。
+- 动效模式不会修改操作系统的 `prefers-reduced-motion`。项目样式应响应 `[data-review-reduced-motion='true']` 停止动效，并让有时长的过渡 / 循环动画乘以 `var(--review-motion-scale, 1)`；使用 WAAPI 或 JS 时长时，读取 `useDesignReview().motionScale` 或 `motionMode` 即可。
 - 预览组件运行在审查台同一个页面与 JS 环境中，没有样式或脚本沙箱。请把预览样式限制在自己的作用域内，避免全局重置；真实 `Teleport` 到 `body` 的弹窗、下拉、Toast 会脱离预览容器，需要提供容器挂载点或预览专用包装。
-- 审查台不会接管预览内部的事件、焦点或键盘。需要打开业务弹窗的预览请自行处理焦点与 Esc；示例中的确认弹窗已实现初始焦点（落在“取消”）、Esc 取消、Tab 循环与关闭后的焦点归还，设置弹窗为常驻预览，不含焦点管理。
+- 审查台不会接管预览内部的事件、焦点或键盘。需要打开业务弹窗的预览请自行处理初始焦点、Tab 循环、Esc 与关闭后的焦点归还。
 
 ### 在预览里调用审查台导航
 
@@ -414,11 +413,11 @@ import {
 - 没有截图、像素对比或视觉回归；预览只验证真实组件在当前运行时的呈现。
 - 预览是同一页面的内联容器，不是 iframe，也不是独立运行时；对 `window` / `matchMedia` / `Teleport` / 全局样式的依赖需要项目自行适配。
 - 目录只是静态数据：完整度只检查 catalog 字段是否非空，不判断内容质量，也不判断设计是否通过、实现是否验证、代码与规范是否一致；不校验 `implementation.paths` 是否真实存在或与组件对应。
-- 映射粒度是组件 / 场景条目；`specs` 等规范字段是说明文字，套件不提供逐条规范到代码的映射。示例的“实现映射”页按条目汇总并指向实现文件。
+- 映射粒度是组件 / 场景条目；`specs` 等规范字段是说明文字，套件不提供逐条规范到代码的映射；项目可在自定义页按条目汇总并指向实现文件。
 - 不提供目录编辑、拖拽排序或导出报告。
 - 等比缩放用 `transform` 缩小预览，实际布局、容器查询和命中区域按设计宽度处理；它不能替代真实窄视口 / `fit` 视口下的重排验收。项目没有接入 `--review-motion-scale` 或 `motionScale` 的动画不会随慢放变化。
 
-## 开发与示例
+## 开发
 
 在 `infra-web` 根目录：
 
@@ -427,15 +426,12 @@ pnpm install
 pnpm --filter @infra/design-review typecheck
 pnpm --filter @infra/design-review test
 pnpm --filter @infra/design-review build   # 产出 dist/index.js、类型与 dist/infra-design-review.css
-pnpm dev:design-review                     # 先构建本包再启动示例审查台，http://localhost:5176
 ```
 
-示例应用 [apps/design-review-demo](../../apps/design-review-demo) 是一个 private、仅开发的接入样例：所有令牌、组件、场景与示例缺口都是**示例内容**，用来演示套件能力，不是共享设计系统，也不应被其他项目当作默认视觉。它包含 10 个组件、6 个场景与 3 个自定义页面，故意留下缺少预览、组件规范缺项、场景流程缺项、未登记落地位置、未被场景使用与未关联组件等情况，用来展示自动缺项与覆盖；没有评审状态或结论字段。说明见 [示例 README](../../apps/design-review-demo/README.md)。
-
-示例通过 workspace 依赖消费本包的 `dist` 产物，并显式导入 `@infra/design-review/style.css`；它的类型检查与构建因此同时验证发布形态的导出。修改本包源码后需要重新构建再看示例（`pnpm dev:design-review` 会先构建一次）。
+本仓库不附带示例应用或示例设计内容。接入项目在自己的 dev-only 入口里提供 catalog、预览、场景与自定义页面；`previews` 的 `component` 可以是项目自己的真实组件或 fixture。本包的 `dist` 会随 Release tarball 发布，消费方式见上面“消费方式”。
 
 ## 发布
 
 与 `infra-web` 其他包一致：更新版本 → 提交 → 打 `vX.Y.Z` tag。CI 会构建 `@infra/vue` 与 `@infra/design-review`，并分别 `pnpm pack` 到 `dist/`，Release 附件应包含 `infra-vue-<version>.tgz` 与 `infra-design-review-<version>.tgz`。本包带 `prepare`，安装 Git 依赖时会自动构建；`files` 只包含 `dist`。
 
-发版前同时递增根 `package.json`、`@infra/vue` 与本包的版本，使之与新 tag 一致；CI 不校验版本号与 tag 是否匹配。当前 `v0.5.0` 已发布且只包含 `infra-vue-0.5.0.tgz`，本包尚未发布。
+发版前同时递增根 `package.json`、`@infra/vue` 与本包的版本，使之与新 tag 一致；CI 不校验版本号与 tag 是否匹配。`v0.6.0` 是第一个同时包含 `@infra/vue` 与 `@infra/design-review` 的 Release；更早的 `v0.5.0` 只包含 `infra-vue-0.5.0.tgz`。

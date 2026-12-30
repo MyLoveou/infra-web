@@ -23,7 +23,6 @@ jobs:
       - run: pnpm --filter @infra/design-review build
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm --filter @infra/design-review-demo build
       - run: pnpm --filter @infra/vue pack --pack-destination dist
       - run: pnpm --filter @infra/design-review pack --pack-destination dist
       - uses: actions/upload-artifact@v4

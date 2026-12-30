@@ -11,9 +11,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "dev": "pnpm --filter @infra/playground dev",
-    "dev:design-review": "pnpm --filter @infra/design-review build && pnpm --filter @infra/design-review-demo dev",
-    "build:playground": "pnpm --filter @infra/playground build",
-    "build:design-review-demo": "pnpm --filter @infra/design-review-demo build"
+    "build:playground": "pnpm --filter @infra/playground build"
   },
   "devDependencies": {
     "typescript": "^5.9.3"
