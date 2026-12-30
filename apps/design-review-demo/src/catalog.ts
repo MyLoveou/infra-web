@@ -2,11 +2,7 @@ import { defineComponent, h } from 'vue'
 import type { Component } from 'vue'
 import type {
   ComponentReviewEntry,
-  ConsistencyStatus,
   DesignReviewCatalog,
-  DesignStatus,
-  ImplementationStatus,
-  ReviewState,
   ScenarioReviewEntry,
 } from '@infra/design-review'
 
@@ -33,14 +29,6 @@ import SettingsScene from './scenes/SettingsScene.vue'
 
 const SAMPLE_NOTE = '示例实现，仅用于演示审查台；真实项目应指向自己的组件与页面。'
 const PREVIEW_PREFIX = 'apps/design-review-demo/src/'
-
-function state(
-  design: DesignStatus,
-  implementation: ImplementationStatus,
-  consistency: ConsistencyStatus,
-): ReviewState {
-  return { design, implementation, consistency }
-}
 
 function impl(path: string, notes = SAMPLE_NOTE): { paths: string[]; notes: string } {
   return { paths: [`${PREVIEW_PREFIX}${path}`], notes }
@@ -72,7 +60,6 @@ const components: ComponentReviewEntry[] = [
     name: '应用壳层',
     category: '布局与壳层',
     summary: '顶部栏、侧栏、主区、信息栏与底部批量条组成的示例工作区外壳。',
-    status: state('approved', 'verified', 'consistent'),
     previews: [
       preview(
         'three-column',
@@ -129,7 +116,6 @@ const components: ComponentReviewEntry[] = [
     name: '按钮',
     category: '基础控件',
     summary: '用于触发主要操作、次要操作、轻量跳转与危险确认。',
-    status: state('approved', 'verified', 'consistent'),
     previews: [
       preview(
         'variants-and-states',
@@ -188,7 +174,6 @@ const components: ComponentReviewEntry[] = [
     name: '输入框',
     category: '基础控件',
     summary: '单行文本输入，覆盖标签、提示、错误与禁用状态。',
-    status: state('approved', 'implemented', 'unverified'),
     previews: [
       preview(
         'states',
@@ -242,7 +227,6 @@ const components: ComponentReviewEntry[] = [
     name: '开关',
     category: '基础控件',
     summary: '用于立即生效的二元设置，状态变化不需要额外提交。',
-    status: state('approved', 'verified', 'consistent'),
     previews: [
       preview(
         'states',
@@ -291,7 +275,6 @@ const components: ComponentReviewEntry[] = [
     name: '筛选条',
     category: '复合组件',
     summary: '搜索、排序与分类组合的筛选条，条件变化时实时给出结果计数。',
-    status: state('in-review', 'implemented', 'drifted'),
     previews: [
       preview(
         'gallery',
@@ -341,7 +324,7 @@ const components: ComponentReviewEntry[] = [
     },
     implementation: {
       paths: [`${PREVIEW_PREFIX}previews/DemoFilterBar.vue`],
-      notes: '示例中筛选条已存在，但设计仍在评审，因此一致性记为“漂移”；真实项目应先通过评审再落地。',
+      notes: '示例中筛选条已存在；真实项目应先确认规范与实现一致再落地。',
     },
   },
   {
@@ -349,7 +332,6 @@ const components: ComponentReviewEntry[] = [
     name: '资源卡片',
     category: '复合组件',
     summary: '带有封面、标题、元数据与选中态的资源卡片，是图片库与合集的基本单元。',
-    status: state('approved', 'implemented', 'drifted'),
     previews: [
       preview(
         'gallery',
@@ -398,7 +380,7 @@ const components: ComponentReviewEntry[] = [
     },
     implementation: {
       paths: [`${PREVIEW_PREFIX}previews/DemoMediaCard.vue`],
-      notes: '示例的选中态在无封面卡片上缺少对勾标记，按规范记为“漂移”。',
+      notes: '已知缺口：示例的选中态在无封面卡片上缺少对勾标记；真实实现应补上。',
     },
   },
   {
@@ -406,7 +388,6 @@ const components: ComponentReviewEntry[] = [
     name: '信息栏',
     category: '复合组件',
     summary: '展示选中资源详情、关联与 AI 标签的信息栏，随选中对象更新。',
-    status: state('changes-requested', 'in-progress', 'unverified'),
     previews: [
       preview(
         'tabs',
@@ -455,7 +436,7 @@ const components: ComponentReviewEntry[] = [
     },
     implementation: {
       paths: [`${PREVIEW_PREFIX}previews/DemoInfoPanel.vue`],
-      notes: '示例已实现页签与元信息展示；设计评审要求补充“未选择资源”的完整空态与空 AI 标签规则，设计记为“需修改”。',
+      notes: '已知缺口：示例已实现页签与元信息展示，但还缺少“未选择资源”的完整空态与空 AI 标签规则；这些规则尚未补入 catalog。',
     },
   },
   {
@@ -463,7 +444,6 @@ const components: ComponentReviewEntry[] = [
     name: '批量操作条',
     category: '复合组件',
     summary: '多选后出现的底部批量操作条，集中显示计数、取消选择与危险操作。',
-    status: state('approved', 'not-started', 'unverified'),
     previews: [
       preview(
         'states',
@@ -514,7 +494,6 @@ const components: ComponentReviewEntry[] = [
     name: '确认弹窗',
     category: '复合组件',
     summary: '用于确认高风险操作的模态弹窗，展示后果、取消与确认。',
-    status: state('approved', 'not-started', 'unverified'),
     previews: [
       preview(
         'gallery',
@@ -570,7 +549,6 @@ const components: ComponentReviewEntry[] = [
     name: '反馈提示',
     category: '反馈提示',
     summary: '不打断当前操作的轻量反馈，支持操作按钮与错误重试（草案）。',
-    status: state('draft', 'not-started', 'unverified'),
     previews: [
       preview(
         'gallery',
@@ -603,16 +581,6 @@ const components: ComponentReviewEntry[] = [
       '长消息换行，不截断错误原因',
       '与屏幕边缘保持 12px 间距',
     ],
-    edgeCases: [
-      '重复错误合并计数（待实现）',
-      '离开页面后仍有效的任务需要持久提示',
-      '错误不要只靠红色表达，应有图标或语义文本',
-    ],
-    contentGuidelines: [
-      '消息写“发生了什么 + 结果”，不写“操作成功”',
-      '错误写“原因 + 下一步”，例如“加载失败：请确认本地服务已启动”',
-      '操作按钮与消息内容对应，不超过 2 个汉字',
-    ],
     usage: {
       use: ['移动、保存等可撤销的即时反馈', '后台任务完成或失败提示'],
       avoid: ['需要用户决策的确认（应使用弹窗）', '页面加载失败的主要错误（应使用页面内错误态）', '同时弹出多条相同消息'],
@@ -628,7 +596,6 @@ const scenarios: ScenarioReviewEntry[] = [
     id: 'image-library',
     title: '图片库浏览',
     summary: '在应用壳层中浏览图片、选中资源并查看信息栏，同时覆盖加载中、空库与加载失败。',
-    status: state('approved', 'implemented', 'consistent'),
     previews: [
       preview(
         'content',
@@ -682,7 +649,6 @@ const scenarios: ScenarioReviewEntry[] = [
     id: 'search-filter',
     title: '搜索与筛选',
     summary: '在结果之上组合关键词、分类与排序，并处理无匹配与重置。',
-    status: state('approved', 'in-progress', 'unverified'),
     previews: [
       preview(
         'default',
@@ -724,14 +690,13 @@ const scenarios: ScenarioReviewEntry[] = [
         `${PREVIEW_PREFIX}scenes/SearchScene.vue`,
         `${PREVIEW_PREFIX}previews/DemoFilterBar.vue`,
       ],
-      notes: '筛选条已有示例实现，但设计仍在评审；场景编排尚未进入正式页面。',
+      notes: '筛选条已有示例实现；场景编排尚未进入正式页面。',
     },
   },
   {
     id: 'selection-batch',
     title: '选中与批量操作',
     summary: '多选资源后出现批量条，危险操作先确认，结果可撤销。',
-    status: state('approved', 'in-progress', 'unverified'),
     previews: [
       preview(
         'flow',
@@ -765,7 +730,6 @@ const scenarios: ScenarioReviewEntry[] = [
     id: 'settings-theme',
     title: '设置与主题',
     summary: '覆盖在页面上的设置弹窗：外观、密度、启动行为、只读路径与保存反馈。',
-    status: state('draft', 'not-started', 'unverified'),
     previews: [
       preview(
         'dialog',
@@ -798,7 +762,6 @@ const scenarios: ScenarioReviewEntry[] = [
     id: 'privacy-locked',
     title: '隐私库与回收站',
     summary: '隐私库的口令锁定、错误提示、解锁后空态与权限受限状态。',
-    status: state('draft', 'not-started', 'unverified'),
     previews: [
       preview(
         'locked',
@@ -837,7 +800,6 @@ const scenarios: ScenarioReviewEntry[] = [
     id: 'import',
     title: '导入资源',
     summary: '批量导入的入口、来源选择、预览、进度与失败处理尚未开始设计；本条目只占位以暴露覆盖空白。',
-    status: state('not-designed', 'not-started', 'unverified'),
     previews: [],
     componentIds: [],
   },

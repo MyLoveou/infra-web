@@ -1,19 +1,19 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import StatusBadges from '../components/StatusBadges.vue'
-import { isImplemented } from '../model'
-import type { DesignStatus, ReviewCounts, ReviewModel, ReviewState } from '../types'
+import GapList from '../components/GapList.vue'
+import { getComponentGaps, getScenarioGaps } from '../model'
+import type { ReviewGap, ReviewModel } from '../types'
 
 interface OverviewItem {
   kind: 'component' | 'scenario'
   id: string
   title: string
-  status: ReviewState
+  gaps: ReviewGap[]
 }
 
 interface OverviewMetric {
-  id: 'scenarios' | 'components' | 'pending' | 'approved' | 'implemented' | 'drifted'
+  id: 'scenarios' | 'components' | 'component-gaps' | 'scenario-gaps' | 'previews' | 'implementation'
   label: string
   value: number
   breakdown?: { components: number; scenarios: number }
@@ -30,94 +30,88 @@ const emit = defineEmits<{
   (event: 'open-coverage'): void
 }>()
 
-const designPriority: Record<DesignStatus, number> = {
-  'in-review': 0,
-  'changes-requested': 1,
-  draft: 2,
-  'not-designed': 3,
-  approved: 4,
-}
-
 const allItems = computed<OverviewItem[]>(() => [
   ...props.model.catalog.components.map((component) => ({
     kind: 'component' as const,
     id: component.id,
     title: component.name,
-    status: component.status,
+    gaps: getComponentGaps(component),
   })),
   ...props.model.catalog.scenarios.map((scenario) => ({
     kind: 'scenario' as const,
     id: scenario.id,
     title: scenario.title,
-    status: scenario.status,
+    gaps: getScenarioGaps(scenario),
   })),
 ])
 
-const designTodo = computed(() =>
-  allItems.value
-    .filter((item) => item.status.design !== 'approved')
-    .sort((left, right) => designPriority[left.status.design] - designPriority[right.status.design]),
-)
+function sortByGapCount(items: OverviewItem[]): OverviewItem[] {
+  return [...items].sort(
+    (left, right) =>
+      right.gaps.length - left.gaps.length || left.title.localeCompare(right.title, 'zh-Hans-CN'),
+  )
+}
 
-const implementationTodo = computed(() =>
-  allItems.value.filter(
-    (item) => isImplemented(item.status) && item.status.consistency !== 'consistent',
+const contentTodo = computed(() =>
+  sortByGapCount(
+    allItems.value.filter((item) =>
+      item.gaps.some((gap) => gap.code !== 'missing-implementation'),
+    ),
   ),
 )
 
-function countPending(counts: ReviewCounts): number {
-  return counts.design['in-review'] + counts.design['changes-requested']
-}
-
-function countImplemented(counts: ReviewCounts): number {
-  return counts.implementation.implemented + counts.implementation.verified
-}
+const implementationTodo = computed(() =>
+  sortByGapCount(
+    allItems.value.filter((item) =>
+      item.gaps.some((gap) => gap.code === 'missing-implementation'),
+    ),
+  ),
+)
 
 const metrics = computed<OverviewMetric[]>(() => {
-  const components = props.model.summary.components
-  const scenarios = props.model.summary.scenarios
+  const summary = props.model.summary
+  const previews = summary.missingPreviews.components + summary.missingPreviews.scenarios
+  const implementation =
+    summary.missingImplementation.components + summary.missingImplementation.scenarios
   return [
-    { id: 'scenarios', label: '应用场景', value: scenarios.total },
-    { id: 'components', label: '组件', value: components.total },
+    { id: 'scenarios', label: '应用场景', value: summary.scenarios.total },
+    { id: 'components', label: '组件', value: summary.components.total },
     {
-      id: 'pending',
-      label: '待评审',
-      value: props.model.summary.pendingReview,
-      breakdown: {
-        components: countPending(components),
-        scenarios: countPending(scenarios),
-      },
+      id: 'component-gaps',
+      label: '组件规范待补',
+      value: summary.componentDocGaps,
+      warning: summary.componentDocGaps > 0,
     },
     {
-      id: 'approved',
-      label: '已通过',
-      value: props.model.summary.approved,
-      breakdown: {
-        components: components.design.approved,
-        scenarios: scenarios.design.approved,
-      },
+      id: 'scenario-gaps',
+      label: '场景流程待补',
+      value: summary.scenarioFlowGaps,
+      warning: summary.scenarioFlowGaps > 0,
     },
     {
-      id: 'implemented',
-      label: '已实现',
-      value: props.model.summary.implemented,
-      breakdown: {
-        components: countImplemented(components),
-        scenarios: countImplemented(scenarios),
-      },
+      id: 'previews',
+      label: '缺少预览',
+      value: previews,
+      breakdown: summary.missingPreviews,
+      warning: previews > 0,
     },
     {
-      id: 'drifted',
-      label: '不一致',
-      value: props.model.summary.drifted,
-      warning: props.model.summary.drifted > 0,
-      breakdown: {
-        components: components.consistency.drifted,
-        scenarios: scenarios.consistency.drifted,
-      },
+      id: 'implementation',
+      label: '未登记落地位置',
+      value: implementation,
+      breakdown: summary.missingImplementation,
+      warning: implementation > 0,
     },
   ]
 })
+
+function contentGaps(item: OverviewItem): ReviewGap[] {
+  return item.gaps.filter((gap) => gap.code !== 'missing-implementation')
+}
+
+function implementationGaps(item: OverviewItem): ReviewGap[] {
+  return item.gaps.filter((gap) => gap.code === 'missing-implementation')
+}
 
 function openItem(item: OverviewItem): void {
   if (item.kind === 'component') {
@@ -133,13 +127,15 @@ function openItem(item: OverviewItem): void {
     <header class="dr-view__head">
       <p class="dr-kicker">OVERVIEW</p>
       <h2 class="dr-view__title">总览与进度</h2>
-      <p class="dr-view__lead">只读汇总当前的目录状态；状态与内容由业务项目的 catalog 提供。</p>
+      <p class="dr-view__lead">
+        只读汇总 catalog 字段的完整度。“字段完整”只表示条目该写的字段都写了，不代表设计已通过、实现已验证或代码与规范一致；这些判断由你给出结论后，再由人或 AI 修改代码与目录。
+      </p>
     </header>
 
     <div v-if="props.model.issues.length" class="dr-alert">
       <div>
         <strong>目录存在 {{ props.model.issues.length }} 个问题</strong>
-        <p>引用缺失、ID 重复等问题会影响覆盖统计，请在目录源里修正。</p>
+        <p>ID 重复、引用缺失等问题会让完整度统计失去意义，请在目录源里修正。</p>
       </div>
       <button
         type="button"
@@ -151,7 +147,7 @@ function openItem(item: OverviewItem): void {
       </button>
     </div>
 
-    <div class="dr-metrics" aria-label="审查进度指标">
+    <div class="dr-metrics" aria-label="目录完整度指标">
       <div
         v-for="metric in metrics"
         :key="metric.id"
@@ -175,14 +171,20 @@ function openItem(item: OverviewItem): void {
       <section class="dr-panel">
         <header class="dr-panel__head">
           <div>
-            <h3 class="dr-panel__title">设计与评审</h3>
-            <p class="dr-panel__meta">设计状态尚未通过的项目，按评审优先级排序</p>
+            <h3 class="dr-panel__title">内容与流程待补</h3>
+            <p class="dr-panel__meta">
+              缺少预览、规范字段、流程说明或关联组件的条目，按缺项数量排序
+            </p>
           </div>
-          <span class="dr-pill">{{ designTodo.length }} 项</span>
+          <span class="dr-pill" :class="{ 'dr-pill--warning': contentTodo.length }">
+            {{ contentTodo.length }} 项
+          </span>
         </header>
-        <p v-if="!designTodo.length" class="dr-empty">全部组件与场景均已通过设计评审。</p>
+        <p v-if="!contentTodo.length" class="dr-empty dr-empty--success">
+          所有条目都已填写预览与说明字段。
+        </p>
         <ul v-else class="dr-entry-list">
-          <li v-for="item in designTodo" :key="`${item.kind}-${item.id}`">
+          <li v-for="item in contentTodo" :key="`${item.kind}-${item.id}`">
             <button
               type="button"
               class="dr-entry dr-entry--compact"
@@ -195,7 +197,7 @@ function openItem(item: OverviewItem): void {
                   {{ item.kind === 'component' ? '组件' : '场景' }} · {{ item.id }}
                 </span>
               </span>
-              <StatusBadges :status="item.status" />
+              <GapList :gaps="contentGaps(item)" />
             </button>
           </li>
         </ul>
@@ -204,12 +206,18 @@ function openItem(item: OverviewItem): void {
       <section class="dr-panel">
         <header class="dr-panel__head">
           <div>
-            <h3 class="dr-panel__title">实现待确认</h3>
-            <p class="dr-panel__meta">已实现或已验证，但一致性尚未通过</p>
+            <h3 class="dr-panel__title">未登记落地位置</h3>
+            <p class="dr-panel__meta">
+              没有在 catalog 中填写 <code>implementation.paths</code> 的条目
+            </p>
           </div>
-          <span class="dr-pill">{{ implementationTodo.length }} 项</span>
+          <span class="dr-pill" :class="{ 'dr-pill--warning': implementationTodo.length }">
+            {{ implementationTodo.length }} 项
+          </span>
         </header>
-        <p v-if="!implementationTodo.length" class="dr-empty">没有待确认的实现一致性项目。</p>
+        <p v-if="!implementationTodo.length" class="dr-empty dr-empty--success">
+          所有条目都登记了落地位置。
+        </p>
         <ul v-else class="dr-entry-list">
           <li v-for="item in implementationTodo" :key="`${item.kind}-${item.id}`">
             <button
@@ -224,7 +232,7 @@ function openItem(item: OverviewItem): void {
                   {{ item.kind === 'component' ? '组件' : '场景' }} · {{ item.id }}
                 </span>
               </span>
-              <StatusBadges :status="item.status" />
+              <GapList :gaps="implementationGaps(item)" />
             </button>
           </li>
         </ul>

@@ -1,24 +1,17 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
+import GapList from '../components/GapList.vue'
 import PreviewStage from '../components/PreviewStage.vue'
-import StatusBadges from '../components/StatusBadges.vue'
-import {
-  CONSISTENCY_STATUSES,
-  IMPLEMENTATION_STATUSES,
-  consistencyStatusLabels,
-  designFilterLabels,
-  designStatusLabels,
-  implementationStatusLabels,
-} from '../labels'
-import { filterComponents } from '../model'
+import { completenessFilterLabels } from '../labels'
+import { filterComponents, getComponentGaps, getScenarioGaps } from '../model'
 import type {
+  CompletenessFilter,
   ComponentReviewEntry,
-  ConsistencyStatus,
-  DesignStatusFilter,
-  ImplementationStatus,
+  ReviewGap,
   ReviewListDensity,
   ReviewModel,
+  ScenarioReviewEntry,
 } from '../types'
 
 interface InfoSection {
@@ -39,17 +32,12 @@ const emit = defineEmits<{
 }>()
 
 const search = ref('')
-const design = ref<DesignStatusFilter>('all')
-const implementation = ref<ImplementationStatus | 'all'>('all')
-const consistency = ref<ConsistencyStatus | 'all'>('all')
+const completeness = ref<CompletenessFilter>('all')
 const category = ref('all')
 
-const designOptions = Object.entries(designFilterLabels) as Array<[DesignStatusFilter, string]>
-const implementationOptions: Array<'all' | ImplementationStatus> = [
-  'all',
-  ...IMPLEMENTATION_STATUSES,
-]
-const consistencyOptions: Array<'all' | ConsistencyStatus> = ['all', ...CONSISTENCY_STATUSES]
+const completenessOptions = Object.entries(completenessFilterLabels) as Array<
+  [CompletenessFilter, string]
+>
 
 const categories = computed(() =>
   [
@@ -61,12 +49,14 @@ const categories = computed(() =>
   ].sort(),
 )
 
+const hasGapComponents = computed(() =>
+  props.model.catalog.components.some((component) => getComponentGaps(component).length > 0),
+)
+
 const filtered = computed(() =>
   filterComponents(props.model.catalog.components, {
     search: search.value,
-    design: design.value,
-    implementation: implementation.value === 'all' ? undefined : implementation.value,
-    consistency: consistency.value === 'all' ? undefined : consistency.value,
+    completeness: completeness.value,
     category: category.value === 'all' ? undefined : category.value,
   }),
 )
@@ -76,6 +66,10 @@ const selected = computed<ComponentReviewEntry | null>(() =>
 )
 
 const missingSelected = computed(() => Boolean(props.selectedId) && !selected.value)
+
+const selectedGaps = computed<ReviewGap[]>(() =>
+  selected.value ? getComponentGaps(selected.value) : [],
+)
 
 const infoSections = computed<InfoSection[]>(() => {
   const component = selected.value
@@ -98,6 +92,10 @@ const usageScenarios = computed(() => {
   }
   return props.model.scenariosByComponent.get(selected.value.id) ?? []
 })
+
+function scenarioGapCount(scenario: ScenarioReviewEntry): number {
+  return getScenarioGaps(scenario).length
+}
 
 function scenarioCount(component: ComponentReviewEntry): number {
   return props.model.scenariosByComponent.get(component.id)?.length ?? 0
@@ -133,7 +131,7 @@ function categorySuffix(component: ComponentReviewEntry): string {
             <span>{{ previewsCount(selected) }} 个预览</span>
           </p>
         </div>
-        <StatusBadges :status="selected.status" />
+        <GapList :gaps="selectedGaps" empty-text="字段完整" />
       </header>
       <p v-if="selected.summary" class="dr-view__lead">{{ selected.summary }}</p>
 
@@ -235,7 +233,9 @@ function categorySuffix(component: ComponentReviewEntry): string {
                 @click="emit('open-scenario', scenario.id)"
               >
                 {{ scenario.title }}
-                <span class="dr-chip__meta">{{ designStatusLabels[scenario.status.design] }}</span>
+                <span class="dr-chip__meta">
+                  {{ scenarioGapCount(scenario) ? `缺 ${scenarioGapCount(scenario)} 项` : '字段完整' }}
+                </span>
               </button>
             </div>
             <p v-else class="dr-empty">尚未有场景登记使用该组件。</p>
@@ -267,26 +267,10 @@ function categorySuffix(component: ComponentReviewEntry): string {
           />
         </label>
         <label class="dr-field">
-          <span>设计状态</span>
-          <select v-model="design" data-testid="components-design">
-            <option v-for="[value, label] in designOptions" :key="value" :value="value">
+          <span>完整度</span>
+          <select v-model="completeness" data-testid="components-completeness">
+            <option v-for="[value, label] in completenessOptions" :key="value" :value="value">
               {{ label }}
-            </option>
-          </select>
-        </label>
-        <label class="dr-field">
-          <span>实现状态</span>
-          <select v-model="implementation" data-testid="components-implementation">
-            <option v-for="value in implementationOptions" :key="value" :value="value">
-              {{ value === 'all' ? '全部实现状态' : implementationStatusLabels[value] }}
-            </option>
-          </select>
-        </label>
-        <label class="dr-field">
-          <span>一致性</span>
-          <select v-model="consistency" data-testid="components-consistency">
-            <option v-for="value in consistencyOptions" :key="value" :value="value">
-              {{ value === 'all' ? '全部一致性' : consistencyStatusLabels[value] }}
             </option>
           </select>
         </label>
@@ -302,13 +286,10 @@ function categorySuffix(component: ComponentReviewEntry): string {
       <div class="dr-result-bar">
         <span>显示 {{ filtered.length }} / {{ props.model.catalog.components.length }} 个组件</span>
         <span
-          v-if="
-            design !== 'unapproved' &&
-            props.model.catalog.components.some((item) => item.status.design !== 'approved')
-          "
+          v-if="completeness !== 'gaps' && hasGapComponents"
           class="dr-result-bar__hint"
         >
-          提示：设计状态选择“未通过”可只看未通过组件。
+          提示：完整度选择“有缺项”可只看待补组件。
         </span>
       </div>
 
@@ -334,7 +315,13 @@ function categorySuffix(component: ComponentReviewEntry): string {
               </span>
               <span v-if="component.summary" class="dr-entry__summary">{{ component.summary }}</span>
             </span>
-            <StatusBadges :status="component.status" />
+            <span
+              v-if="getComponentGaps(component).length"
+              class="dr-pill dr-pill--warning"
+            >
+              缺 {{ getComponentGaps(component).length }} 项
+            </span>
+            <span v-else class="dr-pill dr-pill--success">字段完整</span>
           </button>
         </li>
       </ul>

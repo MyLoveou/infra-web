@@ -1768,7 +1768,7 @@
 
 .demo-table {
   width: 100%;
-  min-width: 780px;
+  min-width: 940px;
   border-collapse: collapse;
   font-size: 12px;
 }
@@ -1789,6 +1789,21 @@
   letter-spacing: 0.05em;
   text-transform: uppercase;
   white-space: nowrap;
+}
+
+.demo-table th:first-child,
+.demo-table td:first-child,
+.demo-table th:last-child,
+.demo-table td:last-child {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.demo-table th:nth-child(2),
+.demo-table td:nth-child(2),
+.demo-table th:nth-child(3),
+.demo-table td:nth-child(3) {
+  min-width: 140px;
 }
 
 .demo-table tbody tr:last-child td {
@@ -1819,12 +1834,6 @@
 .demo-table__empty {
   color: var(--demo-muted);
   font-size: 11px;
-}
-
-.demo-table td .dr-badges {
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
 }
 
 /* ---------- Container adaptations ---------- */

@@ -2,7 +2,7 @@
 
 Design Review Kit：给业务项目提供**组件审查台基础设施**的二方包。
 
-它只提供审查机制：目录数据契约、校验与覆盖计算、审查台外壳、预览宿主、主题 / 视口 / 减少动效控制、视图深链，以及项目自定义页面与上下文的接入点。**不包含任何项目的令牌、主题、字体、布局、组件、场景、示例数据或审查结论。**
+它只提供审查机制：目录数据契约、结构校验、自动缺项 / 完整度与覆盖计算、审查台外壳、预览宿主、主题 / 视口 / 减少动效控制、视图深链，以及项目自定义页面与上下文的接入点。**不包含任何项目的令牌、主题、字体、布局、组件、场景或示例数据，也不包含评审状态、审批、评论、审查轮次或审查结论。**
 
 每个项目在自己的仓库里编写 catalog 与预览组件，用自己的开发入口运行独立审查台。不同项目的审查台不共享数据、ID、导航或审批状态，没有中心服务、注册表或跨项目聚合。
 
@@ -10,8 +10,8 @@ Design Review Kit：给业务项目提供**组件审查台基础设施**的二�
 
 属于本包：
 
-- `DesignReviewCatalog` 类型与 `validateCatalog` / `summarizeCatalog` / `buildReviewModel` / 筛选函数。
-- `DesignReviewApp`：总览、应用场景、组件设计、覆盖与实现四个核心视图；搜索；按设计、实现、一致性过滤；场景与组件双向跳转；自定义页面；场景状态标签；列表密度；带组件 / 场景拆分的统计；等比缩放与每预览读数；正常 / 慢放 / 减少动效；URL 深链与浏览器历史。
+- `DesignReviewCatalog` 类型与 `validateCatalog` / `summarizeCatalog` / `buildReviewModel` / `getComponentGaps` / `getScenarioGaps` / 筛选函数。
+- `DesignReviewApp`：总览、应用场景、组件设计、覆盖与实现四个核心视图；搜索；按分类与完整度（有缺项 / 字段完整）过滤；场景与组件双向跳转；自定义页面；场景状态标签；列表密度；自动缺项与覆盖统计；等比缩放与每预览读数；正常 / 慢放 / 减少动效；URL 深链与浏览器历史。
 - `DesignReviewPreview`：带主题、视口、动效与查看方式属性的内联预览容器；固定视口居中、`fit` 视口填满可用宽度、`scale` 等比缩小，并显示测量读数条。
 - 主题 / 视口 / 减少动效适配器接口、给预览和自定义页面使用的 `useDesignReview()`，以及 `parseReviewLocation` / `serializeReviewLocation` 深链工具。
 - 中性的审查工具界面样式（`@infra/design-review/style.css`）。
@@ -21,7 +21,7 @@ Design Review Kit：给业务项目提供**组件审查台基础设施**的二�
 - 任何具体设计体系内容。示例、主题、组件与场景全部由接入项目编写。
 - 审查台之间的数据共享、中心服务、统一审批后台。
 - 正式产品路由、菜单、权限、接口与业务状态。
-- 目录数据的持久化或审批流程。状态写在项目仓库的 catalog 文件里，审查台只读展示。
+- 评审状态、审批、评论、审查轮次 / 阶段、“已通过 / 已验证 / 一致”等结论或持久化工作流。catalog 只记录内容字段；结论由你在套件之外给出，再由人或 AI 修改目录与代码。
 - Storybook、截图对比、视觉回归测试（当前均未包含）。
 
 ## 消费方式
@@ -106,7 +106,7 @@ createApp({
 - 生产构建只使用正式 `index.html`，不引用 `design-review/` 下的任何文件。
 - 不新增正式路由、侧栏或菜单项；正式组件不写 `if (designMode)` 分支。
 - 审查台不依赖真实数据库、登录态或业务接口。预览用项目自己的组件 + fixture / 本地状态拼装；如需真实接口，由项目自行提供 mock adapter。
-- 目录与审查结论是项目仓库里的代码，随代码评审与版本一起演进，不写入生产数据。
+- 目录内容是项目仓库里的代码，随代码评审与版本一起演进，不写入生产数据；审查结论由你在套件之外给出，再由人或 AI 更新目录与代码。
 
 ## 目录数据
 
@@ -121,15 +121,15 @@ interface DesignReviewCatalog {
 }
 ```
 
-### 三个独立状态
+### 自动缺项与完整度
 
-设计状态、实现状态、一致性刻意拆开，避免“设计已通过但还没实现”“已经实现但从未评审”“已实现但和规范不一致”被同一条状态链隐藏：
+套件不记录“已通过 / 已验证 / 一致”等评审结论。它只检查 catalog 字段是否填写完整，并把缺项显示在总览、列表和覆盖视图中。**“字段完整”只表示该写的字段都写了，不代表设计通过、实现验证或代码与规范一致。**
 
-| 维度 | 取值 |
-|---|---|
-| 设计 `status.design` | `not-designed` 未设计 · `draft` 草稿 · `in-review` 待评审 · `approved` 已通过 · `changes-requested` 需修改 |
-| 实现 `status.implementation` | `not-started` 未开始 · `in-progress` 实现中 · `implemented` 已实现待验收 · `verified` 已验证 |
-| 一致性 `status.consistency` | `unverified` 未验证 · `consistent` 一致 · `drifted` 漂移 |
+组件检查的字段：`previews`、`anatomy`、`variants`、`states`、`specs`、`interactions`、`adaptations`、`edgeCases`、`contentGuidelines`、`usage.use` / `usage.avoid`、`implementation.paths`。缺一项就记一条缺项，例如“缺少预览”“缺少视觉规格”“缺少使用边界”“未登记落地位置”。
+
+场景检查的字段：`previews`、`entry`、`steps`、`branches`、`exitPaths`、`componentIds`、`implementation.paths`。缺一项就记一条缺项，例如“缺少入口说明”“缺少主流程”“未关联组件”“未登记落地位置”。
+
+`getComponentGaps(entry)` / `getScenarioGaps(entry)` 返回 `{ code, label }[]`；`summarizeCatalog(catalog)` 汇总组件 / 场景数、规范待补组件数、流程待补场景数、缺预览数、未登记落地位置数、未被场景使用的组件数与未关联组件的场景数。`buildReviewModel` 把 issues、summary 与索引一起返回。`filterComponents` / `filterScenarios` 的 `completeness` 过滤取 `all` / `gaps` / `complete`；`complete` 只等价于“没有缺项”。
 
 ### 组件条目
 
@@ -139,7 +139,6 @@ interface ComponentReviewEntry {
   name: string
   category?: string
   summary?: string
-  status: ReviewState
   previews?: { id: string; title: string; description?: string; component: Component }[]
   variants?: string[]
   states?: string[]
@@ -163,7 +162,6 @@ interface ScenarioReviewEntry {
   id: string
   title: string
   summary?: string
-  status: ReviewState
   previews?: ReviewPreview[]
   entry?: string
   steps?: { title: string; description?: string }[]
@@ -189,7 +187,7 @@ interface ScenarioReviewEntry {
 
 页面是普通 Vue 组件，通过 `useDesignReview()` 读取当前主题、视口与减少动效，并可调用 `openComponent` / `openScenario` / `openView`。自定义页面不能使用保留 ID：`overview`、`scenarios`、`components`、`coverage`。
 
-示例应用里的 [设计基础](../../apps/design-review-demo/src/pages/FoundationsPage.vue) 与 [实现映射](../../apps/design-review-demo/src/pages/MappingPage.vue) 展示了两种推荐用法：前者演示项目令牌与壳层规范，后者从 catalog 派生实现状态表。
+示例应用里的 [设计基础](../../apps/design-review-demo/src/pages/FoundationsPage.vue)、[动效拆解](../../apps/design-review-demo/src/pages/MotionPage.vue) 与 [实现映射](../../apps/design-review-demo/src/pages/MappingPage.vue) 展示了三种推荐用法：前者演示项目令牌与壳层规范，第二个演示可慢放的动效样张，后者从 catalog 派生缺项与落地位置表。
 
 ### 一个最小示例
 
@@ -204,7 +202,6 @@ const catalog: DesignReviewCatalog = {
       id: 'button',
       name: '按钮',
       category: '基础控件',
-      status: { design: 'approved', implementation: 'implemented', consistency: 'unverified' },
       previews: [{ id: 'gallery', title: '变体与状态', component: ButtonGallery }],
       variants: ['主要', '次要', '危险'],
       specs: ['高度 34px，圆角 8px'],
@@ -216,7 +213,6 @@ const catalog: DesignReviewCatalog = {
     {
       id: 'image-library',
       title: '图片库浏览',
-      status: { design: 'approved', implementation: 'in-progress', consistency: 'unverified' },
       previews: [{ id: 'default', title: '有内容', component: LibraryScene }],
       entry: '从侧栏进入图片库',
       steps: [{ title: '浏览网格' }, { title: '选中资源' }],
@@ -235,13 +231,12 @@ const catalog: DesignReviewCatalog = {
 
 `validateCatalog` / `buildReviewModel` 会检查：
 
-- 组件 ID、场景 ID、自定义页面 ID 重复（错误）；
-- 同一条目内预览 ID 重复（错误）；
-- 自定义页面使用保留 ID（错误）；
-- 场景引用了不存在的组件（错误）；
-- 条目没有提供预览组件（提醒）。
+- 组件 ID、场景 ID、自定义页面 ID 重复；
+- 同一条目内预览 ID 重复；
+- 自定义页面使用保留 ID；
+- 场景引用了不存在的组件。
 
-问题会显示在“覆盖与实现”的“目录校验”中；存在问题时总览页顶部也会提示。
+这些是结构错误；缺少预览、规范字段或落地位置属于“缺项”，显示在总览与覆盖视图中，不算目录错误。问题会显示在“覆盖与实现”的“目录校验”中；存在问题时总览页顶部也会提示。
 
 ## 适配器与预览契约
 
@@ -357,33 +352,31 @@ const parsed = parseReviewLocation(hash)
 
 ## 视图与覆盖规则
 
-- **总览**：组件数、场景数、待评审（设计为“待评审”或“需修改”）、已通过、已实现（“已实现待验收”或“已验证”）、不一致（“漂移”）；合计指标下方同时给出“组件 N · 场景 M”拆分，避免把两类对象混在一起理解；并列出设计未通过项（按待评审 / 需修改 / 草稿 / 未设计优先排序）和实现待确认项。
-- **应用场景**：搜索（标题、ID、摘要）、设计状态（含“未通过”）、实现状态、一致性过滤；详情先展示入口、横向主流程、关键分支、退出路径与使用的组件，再用状态标签切换预览；可以点“展开全部状态”并排核对。落地位置在预览之后。
-- **组件设计**：搜索（名称、ID、分类、摘要）、设计 / 实现 / 一致性过滤、分类过滤；详情展示预览、变体、状态、各规范分组、使用边界、落地位置与使用它的场景。
+- **总览**：应用场景数、组件数、组件规范待补、场景流程待补、缺少预览、未登记落地位置；合计指标在混合类型时给出“组件 N · 场景 M”拆分。下方列出“内容与流程待补”（显示具体缺项）和“未登记落地位置”两组条目。
+- **应用场景**：搜索（标题、ID、摘要）与完整度过滤（全部 / 有缺项 / 字段完整）；详情先展示入口、横向主流程、关键分支、退出路径与使用的组件，再用状态标签切换预览；可以点“展开全部状态”并排核对。落地位置在预览之后。
+- **组件设计**：搜索（名称、ID、分类、摘要）、完整度过滤与分类过滤；详情展示预览、变体、状态、各规范分组、使用边界、落地位置与使用它的场景。
 - **列表密度**：组件与场景列表共用顶部的“列表”选择（舒适 / 紧凑）。紧凑模式压缩行高、字号与摘要行数，不改变单条目的字段结构；选择会跨视图保留并写入 URL。
-- **覆盖与实现**：目录校验，以及以下七类由目录派生的视图，每项都可跳转；分组标题同时显示总数与“组件 / 场景”拆分：
+- **覆盖与实现**：目录校验，以及以下六类由 catalog 字段与引用自动推导的视图，每项都可跳转；分组标题同时显示总数与“组件 / 场景”拆分：
 
 | 分组 | 条件 |
 |---|---|
-| 设计未通过 | 组件或场景的 `design !== 'approved'` |
+| 缺少预览 | 组件或场景没有提供预览组件 |
+| 组件规范待补 | 组件缺少结构、变体、状态、规格、交互、适配、边界、内容规范或使用边界中任意字段 |
+| 场景流程待补 | 场景缺少入口、主流程、关键分支或退出路径中任意字段 |
+| 未登记落地位置 | 条目没有填写 `implementation.paths` |
 | 未被场景使用的组件 | 没有任何场景的 `componentIds` 包含该组件 |
 | 未关联组件的场景 | 场景引用的 ID 没有解析到任何组件（或未填写） |
-| 已实现但设计未通过 | `implementation` 为 `implemented` / `verified`，且 `design !== 'approved'` |
-| 一致性漂移 | `consistency === 'drifted'`，不论实现进度 |
-| 已实现但一致性未验证 | `implementation` 为 `implemented` / `verified`，且 `consistency === 'unverified'` |
-| 已通过但尚未实现 | `design === 'approved'`，且 `implementation` 为 `not-started` / `in-progress` |
 
-“覆盖”是实时从 catalog 计算的，只读，不包含额外存储，也不会回写项目文件。
+“覆盖”是实时从 catalog 计算的，只读，不包含额外存储，也不会回写项目文件。这里的“待补 / 完整”都是字段层面的检查，不代表设计已通过、实现已验证或代码与规范一致。
 
-## 审批准入怎么表达
+## 只读、完整度与结论
 
-审查台不实现审批服务。项目把结论写进 catalog 的 `status`，和代码一起评审、提交、版本化：
+套件只读：不提供状态字段、“通过 / 需修改”操作、评论、审查轮次 / 阶段或审批存储，也不判断设计通过、实现验证与一致性。它只检查 catalog 字段是否齐全，并展示内容。
 
-- 未通过的组件不进入业务实现；需要明知故犯时，把一致性标为 `drifted` 并在 `implementation.notes` 写明原因。
-- 实现后仍需复核一致性；审核结果改为 `consistent`，而不是自动认为“实现即通过”。
-- 本审查台不保存操作日志或审批人；如果项目需要，自己在仓库流程中记录。
-
-审查台不在页面内提供“通过 / 需修改”的写入或评论框，也不保存草稿意见。若希望现场逐项点选并留言，建议由项目自己的开发工具接入（例如把选中的条目与意见导出为 PR 评论 / 提交，或接到项目自有后端），避免 infra 变成跨项目的审批中心。若多个项目都需要，再评估在套件中增加可选的导出 / 回调接口，而不是内置共享审批存储。
+- 你查看总览、场景、组件与覆盖，形成结论。
+- 你把结论直接告诉 AI 或其他人；他们修改代码与 catalog。
+- “字段完整”只表示条目该写的字段都填了；它不能替代设计评审、测试、视觉验收或一致性判断。
+- 如果以后确实需要跟踪批准或推广准入，建议用 PR、issue、发布清单或项目自有工具；不要再让 catalog 背一套静态状态。
 
 ## 导出
 
@@ -391,7 +384,7 @@ const parsed = parseReviewLocation(hash)
 import {
   DesignReviewApp,
   DesignReviewPreview,
-  DesignReviewStatusBadges,
+  DesignReviewGapList,
   useDesignReview,
   DESIGN_REVIEW_CONTEXT,
   buildReviewModel,
@@ -399,14 +392,11 @@ import {
   filterScenarios,
   summarizeCatalog,
   validateCatalog,
-  isPendingReview,
-  isApproved,
-  isImplemented,
-  isDrifted,
-  designStatusLabels,
-  implementationStatusLabels,
-  consistencyStatusLabels,
-  designFilterLabels,
+  getComponentGaps,
+  getScenarioGaps,
+  isComponentDocGap,
+  isScenarioFlowGap,
+  completenessFilterLabels,
   fidelityLabels,
   DEFAULT_VIEWPORTS,
   RESERVED_PAGE_IDS,
@@ -416,16 +406,16 @@ import {
 } from '@infra/design-review'
 ```
 
-类型（`DesignReviewCatalog`、`ComponentReviewEntry`、`ScenarioReviewEntry`、`ReviewState`、`DesignReviewAdapters`、`DesignReviewAppProps`、`ReviewListDensity`、`ReviewZoom`、`ReviewMotionMode`、`ReviewLocationState`、`ReviewRoute` 等）从同一入口导出。`DesignReviewPreview` 可在自定义页面中复用，用来展示项目壳层或组件；`DesignReviewStatusBadges` 可复用在项目自己的实现映射页面。
+类型（`DesignReviewCatalog`、`ComponentReviewEntry`、`ScenarioReviewEntry`、`ReviewGap`、`ReviewGapCode`、`CompletenessFilter`、`ReviewSummary`、`DesignReviewAdapters`、`DesignReviewAppProps`、`ReviewListDensity`、`ReviewZoom`、`ReviewMotionMode`、`ReviewLocationState`、`ReviewRoute` 等）从同一入口导出。`DesignReviewPreview` 可在自定义页面中复用，用来展示项目壳层或组件；`DesignReviewGapList` 可复用在项目自己的实现映射或待补清单页面。
 
 ## 当前限制
 
 - URL 采用 hash；宿主页面自身占用 hash 时，设 `syncLocation: false`。搜索 / 筛选条件、当前状态标签与“展开全部状态”不在 URL 中。
 - 没有截图、像素对比或视觉回归；预览只验证真实组件在当前运行时的呈现。
 - 预览是同一页面的内联容器，不是 iframe，也不是独立运行时；对 `window` / `matchMedia` / `Teleport` / 全局样式的依赖需要项目自行适配。
-- 目录只是静态数据：不校验 `implementation.paths` 是否真实存在，也不验证路径与组件的实际对应关系。
+- 目录只是静态数据：完整度只检查 catalog 字段是否非空，不判断内容质量，也不判断设计是否通过、实现是否验证、代码与规范是否一致；不校验 `implementation.paths` 是否真实存在或与组件对应。
 - 映射粒度是组件 / 场景条目；`specs` 等规范字段是说明文字，套件不提供逐条规范到代码的映射。示例的“实现映射”页按条目汇总并指向实现文件。
-- 不提供目录编辑、拖拽排序、批量审批或导出报告。
+- 不提供目录编辑、拖拽排序或导出报告。
 - 等比缩放用 `transform` 缩小预览，实际布局、容器查询和命中区域按设计宽度处理；它不能替代真实窄视口 / `fit` 视口下的重排验收。项目没有接入 `--review-motion-scale` 或 `motionScale` 的动画不会随慢放变化。
 
 ## 开发与示例
@@ -440,7 +430,7 @@ pnpm --filter @infra/design-review build   # 产出 dist/index.js、类型与 di
 pnpm dev:design-review                     # 先构建本包再启动示例审查台，http://localhost:5176
 ```
 
-示例应用 [apps/design-review-demo](../../apps/design-review-demo) 是一个 private、仅开发的接入样例：所有令牌、组件、场景与状态都是**示例内容**，用来演示套件能力，不是共享设计系统，也不应被其他项目当作默认视觉。它包含 10 个组件、6 个场景，故意覆盖了未评审、漂移、未实现、未使用、空场景与目录提醒等情况，说明见 [示例 README](../../apps/design-review-demo/README.md)。
+示例应用 [apps/design-review-demo](../../apps/design-review-demo) 是一个 private、仅开发的接入样例：所有令牌、组件、场景与示例缺口都是**示例内容**，用来演示套件能力，不是共享设计系统，也不应被其他项目当作默认视觉。它包含 10 个组件、6 个场景与 3 个自定义页面，故意留下缺少预览、组件规范缺项、场景流程缺项、未登记落地位置、未被场景使用与未关联组件等情况，用来展示自动缺项与覆盖；没有评审状态或结论字段。说明见 [示例 README](../../apps/design-review-demo/README.md)。
 
 示例通过 workspace 依赖消费本包的 `dist` 产物，并显式导入 `@infra/design-review/style.css`；它的类型检查与构建因此同时验证发布形态的导出。修改本包源码后需要重新构建再看示例（`pnpm dev:design-review` 会先构建一次）。
 

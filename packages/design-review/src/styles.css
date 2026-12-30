@@ -359,6 +359,18 @@
   font-weight: 650;
 }
 
+.dr-pill--warning {
+  border-color: transparent;
+  background: var(--dr-warning-soft);
+  color: var(--dr-warning);
+}
+
+.dr-pill--success {
+  border-color: transparent;
+  background: var(--dr-success-soft);
+  color: var(--dr-success);
+}
+
 .dr-counts {
   display: flex;
   flex-wrap: wrap;
@@ -566,10 +578,6 @@
   -webkit-line-clamp: 1;
 }
 
-.dr-entry-list--compact .dr-badges {
-  gap: 3px;
-}
-
 .dr-app code {
   padding: 1px 4px;
   border-radius: 4px;
@@ -583,50 +591,40 @@
   font-size: 0.92em;
 }
 
-.dr-badges {
+.dr-gaps {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 5px;
-  flex-shrink: 0;
+  align-items: flex-start;
+  gap: 4px 5px;
 }
 
-.dr-badge {
+.dr-gap-tag {
   display: inline-flex;
   align-items: center;
   padding: 2px 7px;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: var(--dr-surface-3);
-  color: var(--dr-muted);
+  background: var(--dr-warning-soft);
+  color: var(--dr-warning);
   font-size: 10px;
   font-weight: 650;
   line-height: 1.5;
   white-space: nowrap;
 }
 
-.dr-badge[data-kind='design-approved'],
-.dr-badge[data-kind='implementation-verified'],
-.dr-badge[data-kind='consistency-consistent'] {
+.dr-gap-tag--complete {
   background: var(--dr-success-soft);
   color: var(--dr-success);
 }
 
-.dr-badge[data-kind='design-in-review'],
-.dr-badge[data-kind='implementation-in-progress'] {
-  background: var(--dr-warning-soft);
-  color: var(--dr-warning);
+.dr-entry > .dr-entry__main {
+  flex: 1 1 180px;
 }
 
-.dr-badge[data-kind='design-changes-requested'],
-.dr-badge[data-kind='consistency-drifted'] {
-  background: var(--dr-danger-soft);
-  color: var(--dr-danger);
-}
-
-.dr-badge[data-kind='implementation-implemented'] {
-  background: var(--dr-accent-soft);
-  color: var(--dr-accent-strong);
+.dr-entry > .dr-gaps {
+  flex: 1 1 260px;
+  min-width: 0;
+  justify-content: flex-end;
 }
 
 .dr-empty {
@@ -1069,8 +1067,13 @@
     flex-direction: column;
   }
 
-  .dr-badges {
+  .dr-entry > .dr-gaps {
     justify-content: flex-start;
+  }
+
+  .dr-entry > .dr-entry__main,
+  .dr-entry > .dr-gaps {
+    flex: 0 1 auto;
   }
 }
 

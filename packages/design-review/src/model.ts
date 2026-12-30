@@ -1,70 +1,105 @@
-import { CONSISTENCY_STATUSES, DESIGN_STATUSES, IMPLEMENTATION_STATUSES } from './labels'
 import { RESERVED_PAGE_IDS } from './constants'
 import type {
+  CompletenessFilter,
   ComponentFilter,
   ComponentReviewEntry,
   DesignReviewCatalog,
-  DesignStatusFilter,
-  ReviewCounts,
+  ReviewGap,
   ReviewIssue,
   ReviewModel,
-  ReviewState,
   ReviewSummary,
   ScenarioFilter,
+  ScenarioGapCode,
   ScenarioReviewEntry,
 } from './types'
 
 type ReviewEntry = ComponentReviewEntry | ScenarioReviewEntry
 
-function emptyCounts(): ReviewCounts {
-  return {
-    total: 0,
-    design: {
-      'not-designed': 0,
-      draft: 0,
-      'in-review': 0,
-      approved: 0,
-      'changes-requested': 0,
-    },
-    implementation: {
-      'not-started': 0,
-      'in-progress': 0,
-      implemented: 0,
-      verified: 0,
-    },
-    consistency: {
-      unverified: 0,
-      consistent: 0,
-      drifted: 0,
-    },
+const SCENARIO_FLOW_GAP_CODES: ScenarioGapCode[] = [
+  'scenario-entry',
+  'scenario-steps',
+  'scenario-branches',
+  'scenario-exit-paths',
+]
+
+export function isComponentDocGap(gap: ReviewGap): boolean {
+  return gap.code.startsWith('component-')
+}
+
+export function isScenarioFlowGap(gap: ReviewGap): boolean {
+  return SCENARIO_FLOW_GAP_CODES.includes(gap.code as ScenarioGapCode)
+}
+
+/**
+ * 组件在 catalog 中缺少哪些字段。这里只检查“有没有写”，
+ * 不代表设计已通过、实现已验证或代码与规范一致。
+ */
+export function getComponentGaps(component: ComponentReviewEntry): ReviewGap[] {
+  const gaps: ReviewGap[] = []
+  if (!component.previews?.length) {
+    gaps.push({ code: 'missing-previews', label: '缺少预览' })
   }
-}
-
-export function isPendingReview(state: ReviewState): boolean {
-  return state.design === 'in-review' || state.design === 'changes-requested'
-}
-
-export function isApproved(state: ReviewState): boolean {
-  return state.design === 'approved'
-}
-
-export function isImplemented(state: ReviewState): boolean {
-  return state.implementation === 'implemented' || state.implementation === 'verified'
-}
-
-export function isDrifted(state: ReviewState): boolean {
-  return state.consistency === 'drifted'
-}
-
-function countEntries(entries: ReviewEntry[]): ReviewCounts {
-  const counts = emptyCounts()
-  counts.total = entries.length
-  for (const entry of entries) {
-    counts.design[entry.status.design] += 1
-    counts.implementation[entry.status.implementation] += 1
-    counts.consistency[entry.status.consistency] += 1
+  if (!component.anatomy?.length) {
+    gaps.push({ code: 'component-anatomy', label: '缺少结构与解剖' })
   }
-  return counts
+  if (!component.variants?.length) {
+    gaps.push({ code: 'component-variants', label: '缺少变体' })
+  }
+  if (!component.states?.length) {
+    gaps.push({ code: 'component-states', label: '缺少状态' })
+  }
+  if (!component.specs?.length) {
+    gaps.push({ code: 'component-specs', label: '缺少视觉规格' })
+  }
+  if (!component.interactions?.length) {
+    gaps.push({ code: 'component-interactions', label: '缺少交互说明' })
+  }
+  if (!component.adaptations?.length) {
+    gaps.push({ code: 'component-adaptations', label: '缺少适配说明' })
+  }
+  if (!component.edgeCases?.length) {
+    gaps.push({ code: 'component-edge-cases', label: '缺少边界情况' })
+  }
+  if (!component.contentGuidelines?.length) {
+    gaps.push({ code: 'component-content-guidelines', label: '缺少内容规范' })
+  }
+  if (!component.usage?.use?.length || !component.usage?.avoid?.length) {
+    gaps.push({ code: 'component-usage', label: '缺少使用边界' })
+  }
+  if (!component.implementation?.paths?.length) {
+    gaps.push({ code: 'missing-implementation', label: '未登记落地位置' })
+  }
+  return gaps
+}
+
+/**
+ * 场景在 catalog 中缺少哪些字段。这里只检查“有没有写”，
+ * 不代表设计已通过或流程已验证。
+ */
+export function getScenarioGaps(scenario: ScenarioReviewEntry): ReviewGap[] {
+  const gaps: ReviewGap[] = []
+  if (!scenario.previews?.length) {
+    gaps.push({ code: 'missing-previews', label: '缺少预览' })
+  }
+  if (!scenario.entry?.trim()) {
+    gaps.push({ code: 'scenario-entry', label: '缺少入口说明' })
+  }
+  if (!scenario.steps?.length) {
+    gaps.push({ code: 'scenario-steps', label: '缺少主流程' })
+  }
+  if (!scenario.branches?.length) {
+    gaps.push({ code: 'scenario-branches', label: '缺少关键分支' })
+  }
+  if (!scenario.exitPaths?.length) {
+    gaps.push({ code: 'scenario-exit-paths', label: '缺少退出路径' })
+  }
+  if (!(scenario.componentIds ?? []).length) {
+    gaps.push({ code: 'scenario-components', label: '未关联组件' })
+  }
+  if (!scenario.implementation?.paths?.length) {
+    gaps.push({ code: 'missing-implementation', label: '未登记落地位置' })
+  }
+  return gaps
 }
 
 function validateEntries(
@@ -94,14 +129,6 @@ function validateEntries(
         })
       }
       previewIds.add(preview.id)
-    }
-    if (!entry.previews?.length) {
-      issues.push({
-        code: 'missing-previews',
-        severity: 'warning',
-        message: `${entry.id} 没有提供预览组件`,
-        entryId: entry.id,
-      })
     }
   }
   return seen
@@ -150,14 +177,45 @@ export function validateCatalog(catalog: DesignReviewCatalog): ReviewIssue[] {
 }
 
 export function summarizeCatalog(catalog: DesignReviewCatalog): ReviewSummary {
-  const allEntries: ReviewEntry[] = [...catalog.components, ...catalog.scenarios]
+  const componentGaps = catalog.components.map(getComponentGaps)
+  const scenarioGaps = catalog.scenarios.map(getScenarioGaps)
+  const componentIds = new Set(catalog.components.map((component) => component.id))
+  const countGap = (gaps: ReviewGap[], code: ReviewGap['code']): number =>
+    gaps.filter((gap) => gap.code === code).length
+
   return {
-    components: countEntries(catalog.components),
-    scenarios: countEntries(catalog.scenarios),
-    pendingReview: allEntries.filter((entry) => isPendingReview(entry.status)).length,
-    approved: allEntries.filter((entry) => isApproved(entry.status)).length,
-    implemented: allEntries.filter((entry) => isImplemented(entry.status)).length,
-    drifted: allEntries.filter((entry) => isDrifted(entry.status)).length,
+    components: { total: catalog.components.length },
+    scenarios: { total: catalog.scenarios.length },
+    componentDocGaps: componentGaps.filter((gaps) =>
+      gaps.some((gap) => isComponentDocGap(gap)),
+    ).length,
+    scenarioFlowGaps: scenarioGaps.filter((gaps) =>
+      gaps.some((gap) => isScenarioFlowGap(gap)),
+    ).length,
+    missingPreviews: {
+      components: componentGaps.reduce((total, gaps) => total + countGap(gaps, 'missing-previews'), 0),
+      scenarios: scenarioGaps.reduce((total, gaps) => total + countGap(gaps, 'missing-previews'), 0),
+    },
+    missingImplementation: {
+      components: componentGaps.reduce(
+        (total, gaps) => total + countGap(gaps, 'missing-implementation'),
+        0,
+      ),
+      scenarios: scenarioGaps.reduce(
+        (total, gaps) => total + countGap(gaps, 'missing-implementation'),
+        0,
+      ),
+    },
+    unusedComponents: catalog.components.filter(
+      (component) =>
+        !catalog.scenarios.some((scenario) =>
+          (scenario.componentIds ?? []).includes(component.id),
+        ),
+    ).length,
+    scenariosWithoutComponents: catalog.scenarios.filter((scenario) => {
+      const refs = [...new Set(scenario.componentIds ?? [])]
+      return refs.length === 0 || !refs.some((id) => componentIds.has(id))
+    }).length,
   }
 }
 
@@ -203,14 +261,17 @@ function matchesSearch(search: string | undefined, fields: Array<string | undefi
   return fields.some((field) => field?.toLowerCase().includes(query))
 }
 
-function matchesDesign(design: ReviewState['design'], filter: DesignStatusFilter | undefined): boolean {
+function matchesCompleteness(
+  filter: CompletenessFilter | undefined,
+  gaps: ReviewGap[],
+): boolean {
   if (!filter || filter === 'all') {
     return true
   }
-  if (filter === 'unapproved') {
-    return design !== 'approved'
+  if (filter === 'gaps') {
+    return gaps.length > 0
   }
-  return design === filter
+  return gaps.length === 0
 }
 
 export function filterComponents(
@@ -225,14 +286,8 @@ export function filterComponents(
         component.category,
         component.summary,
       ]) &&
-      matchesDesign(component.status.design, filter.design) &&
-      (!filter.implementation ||
-        filter.implementation === 'all' ||
-        component.status.implementation === filter.implementation) &&
-      (!filter.consistency ||
-        filter.consistency === 'all' ||
-        component.status.consistency === filter.consistency) &&
-      (!filter.category || filter.category === 'all' || component.category === filter.category)
+      (!filter.category || filter.category === 'all' || component.category === filter.category) &&
+      matchesCompleteness(filter.completeness, getComponentGaps(component))
     )
   })
 }
@@ -244,15 +299,7 @@ export function filterScenarios(
   return scenarios.filter((scenario) => {
     return (
       matchesSearch(filter.search, [scenario.id, scenario.title, scenario.summary]) &&
-      matchesDesign(scenario.status.design, filter.design) &&
-      (!filter.implementation ||
-        filter.implementation === 'all' ||
-        scenario.status.implementation === filter.implementation) &&
-      (!filter.consistency ||
-        filter.consistency === 'all' ||
-        scenario.status.consistency === filter.consistency)
+      matchesCompleteness(filter.completeness, getScenarioGaps(scenario))
     )
   })
 }
-
-export { CONSISTENCY_STATUSES, DESIGN_STATUSES, IMPLEMENTATION_STATUSES }

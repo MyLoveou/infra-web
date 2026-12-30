@@ -1,15 +1,21 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { DesignReviewStatusBadges, buildReviewModel, useDesignReview } from '@infra/design-review'
-import type { DesignReviewCatalog, ReviewState } from '@infra/design-review'
+import {
+  DesignReviewGapList,
+  buildReviewModel,
+  getComponentGaps,
+  getScenarioGaps,
+  useDesignReview,
+} from '@infra/design-review'
+import type { DesignReviewCatalog, ReviewGap } from '@infra/design-review'
 
 interface MappingRow {
   kind: 'component' | 'scenario'
   id: string
   name: string
   category: string
-  status: ReviewState
+  gaps: ReviewGap[]
   paths: string[]
   notes: string
 }
@@ -27,7 +33,7 @@ const rows = computed<MappingRow[]>(() => [
     id: component.id,
     name: component.name,
     category: component.category ?? '未分类',
-    status: component.status,
+    gaps: getComponentGaps(component),
     paths: component.implementation?.paths ?? [],
     notes: component.implementation?.notes ?? '',
   })),
@@ -36,11 +42,22 @@ const rows = computed<MappingRow[]>(() => [
     id: scenario.id,
     name: scenario.title,
     category: '场景',
-    status: scenario.status,
+    gaps: getScenarioGaps(scenario),
     paths: scenario.implementation?.paths ?? [],
     notes: scenario.implementation?.notes ?? '',
   })),
 ])
+
+const summary = computed(() => model.value.summary)
+
+const previewGaps = computed(
+  () => summary.value.missingPreviews.components + summary.value.missingPreviews.scenarios,
+)
+const implementationGaps = computed(
+  () =>
+    summary.value.missingImplementation.components +
+    summary.value.missingImplementation.scenarios,
+)
 
 function open(row: MappingRow): void {
   if (row.kind === 'component') {
@@ -57,19 +74,22 @@ function open(row: MappingRow): void {
       <p class="demo-page__kicker">IMPLEMENTATION MAP</p>
       <h2 class="demo-page__title">实现映射</h2>
       <p class="demo-page__lead">
-        把规范条目与真实代码位置放在一起看。表格从本次审查目录派生，点击“查看”进入对应条目的完整规范。
+        把每个条目的目录缺项与登记的落地位置放在一起看。“字段完整”只表示 catalog 字段已填写，不代表设计已通过或实现已验证。
       </p>
     </header>
 
     <div class="demo-context">
       <span class="demo-context__item">
-        组件 <strong>{{ model.summary.components.total }}</strong> · 场景
-        <strong>{{ model.summary.scenarios.total }}</strong>
+        组件 <strong>{{ summary.components.total }}</strong> · 场景
+        <strong>{{ summary.scenarios.total }}</strong>
       </span>
       <span class="demo-context__item">
-        设计已通过 <strong>{{ model.summary.approved }}</strong> · 已实现
-        <strong>{{ model.summary.implemented }}</strong> · 漂移
-        <strong>{{ model.summary.drifted }}</strong>
+        组件规范待补 <strong>{{ summary.componentDocGaps }}</strong> · 场景流程待补
+        <strong>{{ summary.scenarioFlowGaps }}</strong>
+      </span>
+      <span class="demo-context__item">
+        缺少预览 <strong>{{ previewGaps }}</strong> · 未登记落地位置
+        <strong>{{ implementationGaps }}</strong>
       </span>
     </div>
 
@@ -79,7 +99,7 @@ function open(row: MappingRow): void {
           <tr>
             <th scope="col">类型</th>
             <th scope="col">名称</th>
-            <th scope="col">状态</th>
+            <th scope="col">缺项</th>
             <th scope="col">落地位置</th>
             <th scope="col">操作</th>
           </tr>
@@ -92,7 +112,7 @@ function open(row: MappingRow): void {
               <span class="demo-code demo-table__id">{{ row.id }}</span>
               <span class="demo-table__category">{{ row.category }}</span>
             </td>
-            <td><DesignReviewStatusBadges :status="row.status" /></td>
+            <td><DesignReviewGapList :gaps="row.gaps" empty-text="字段完整" /></td>
             <td>
               <template v-if="row.paths.length">
                 <span
@@ -115,7 +135,7 @@ function open(row: MappingRow): void {
     </div>
 
     <p class="demo-callout">
-      “落地位置”来自 catalog 的 <span class="demo-code">implementation</span> 字段。示例指向本 demo 内的示例实现；真实项目应指向自己的组件与页面，审查台本身不校验文件是否存在。
+      缺项来自 catalog 的结构检查；落地位置来自 <span class="demo-code">implementation.paths</span>。这里不判断设计是否通过、实现是否验证、代码与规范是否一致，也不检查路径对应的文件是否真实存在。
     </p>
   </div>
 </template>

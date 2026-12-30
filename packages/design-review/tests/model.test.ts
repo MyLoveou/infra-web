@@ -5,28 +5,18 @@ import {
   buildReviewModel,
   filterComponents,
   filterScenarios,
+  getComponentGaps,
+  getScenarioGaps,
   summarizeCatalog,
   validateCatalog,
 } from '../src/model'
 import type {
   ComponentReviewEntry,
-  ConsistencyStatus,
   DesignReviewCatalog,
-  DesignStatus,
-  ImplementationStatus,
-  ReviewState,
   ScenarioReviewEntry,
 } from '../src/types'
 
 const preview = defineComponent({ setup: () => () => h('div') })
-
-function state(
-  design: DesignStatus = 'draft',
-  implementation: ImplementationStatus = 'not-started',
-  consistency: ConsistencyStatus = 'unverified',
-): ReviewState {
-  return { design, implementation, consistency }
-}
 
 function component(
   id: string,
@@ -35,8 +25,18 @@ function component(
   return {
     id,
     name: id,
-    status: state(),
+    category: '基础控件',
     previews: [{ id: 'default', title: '默认', component: preview }],
+    anatomy: ['结构'],
+    variants: ['变体'],
+    states: ['状态'],
+    specs: ['规格'],
+    interactions: ['交互'],
+    adaptations: ['适配'],
+    edgeCases: ['边界'],
+    contentGuidelines: ['内容'],
+    usage: { use: ['使用'], avoid: ['避免'] },
+    implementation: { paths: [`src/components/${id}.vue`] },
     ...overrides,
   }
 }
@@ -48,8 +48,13 @@ function scenario(
   return {
     id,
     title: id,
-    status: state(),
     previews: [{ id: 'default', title: '默认', component: preview }],
+    entry: '入口说明',
+    steps: [{ title: '第一步' }],
+    branches: ['分支'],
+    exitPaths: ['退出'],
+    componentIds: [],
+    implementation: { paths: [`src/views/${id}.vue`] },
     ...overrides,
   }
 }
@@ -58,145 +63,182 @@ function makeCatalog(): DesignReviewCatalog {
   return {
     project: { name: '示例项目' },
     components: [
-      component('button', {
-        name: '按钮',
-        category: '基础控件',
-        status: state('in-review', 'implemented', 'unverified'),
-      }),
-      component('filter-bar', {
-        name: '筛选条',
+      component('a', { name: '完整组件', category: '基础控件' }),
+      component('b', {
+        name: '缺落地组件',
         category: '复合组件',
-        status: state('approved', 'verified', 'consistent'),
+        implementation: undefined,
       }),
-      component('drifted-card', {
-        name: '卡片',
+      component('c', {
+        name: '未用组件',
         category: '复合组件',
-        status: state('approved', 'implemented', 'drifted'),
+        implementation: undefined,
       }),
-      component('approved-pending', {
-        name: '信息栏',
+      component('d', {
+        name: '缺规范组件',
         category: '复合组件',
-        status: state('approved', 'not-started', 'unverified'),
+        edgeCases: [],
+        contentGuidelines: [],
+        implementation: undefined,
       }),
     ],
     scenarios: [
-      scenario('image-library', {
-        title: '图片库浏览',
-        status: state('approved', 'implemented', 'unverified'),
-        componentIds: ['button', 'filter-bar'],
+      scenario('s1', {
+        title: '完整场景',
+        componentIds: ['a', 'b'],
       }),
-      scenario('search', {
-        title: '搜索与筛选',
-        status: state('in-review', 'not-started', 'unverified'),
-        componentIds: ['filter-bar'],
-      }),
-      scenario('empty', {
-        title: '空场景',
-        status: state('not-designed', 'not-started', 'unverified'),
+      scenario('s2', {
+        title: '待补场景',
+        previews: [],
+        entry: undefined,
+        steps: [],
+        branches: [],
+        exitPaths: [],
         componentIds: [],
+        implementation: undefined,
       }),
     ],
+    pages: [{ id: 'foundations', title: '设计基础', component: preview }],
   }
 }
 
-describe('validateCatalog', () => {
-  it('reports duplicate IDs, unknown references, duplicate preview IDs and missing previews', () => {
-    const catalog = makeCatalog()
-    catalog.components.push(component('button'))
-    catalog.components.push(
-      component('bad-previews', {
-        previews: [
-          { id: 'same', title: 'A', component: preview },
-          { id: 'same', title: 'B', component: preview },
-        ],
-      }),
+describe('catalog gaps', () => {
+  it('lists missing component fields and treats a complete entry as complete', () => {
+    expect(getComponentGaps(component('complete'))).toEqual([])
+    expect(getComponentGaps({ id: 'sparse', name: '稀疏' })).toEqual([
+      { code: 'missing-previews', label: '缺少预览' },
+      { code: 'component-anatomy', label: '缺少结构与解剖' },
+      { code: 'component-variants', label: '缺少变体' },
+      { code: 'component-states', label: '缺少状态' },
+      { code: 'component-specs', label: '缺少视觉规格' },
+      { code: 'component-interactions', label: '缺少交互说明' },
+      { code: 'component-adaptations', label: '缺少适配说明' },
+      { code: 'component-edge-cases', label: '缺少边界情况' },
+      { code: 'component-content-guidelines', label: '缺少内容规范' },
+      { code: 'component-usage', label: '缺少使用边界' },
+      { code: 'missing-implementation', label: '未登记落地位置' },
+    ])
+    expect(
+      getComponentGaps(
+        component('partial', {
+          previews: [],
+          specs: [],
+          usage: { use: ['只写了使用'] },
+          implementation: undefined,
+        }),
+      ).map((gap) => gap.code),
+    ).toEqual([
+      'missing-previews',
+      'component-specs',
+      'component-usage',
+      'missing-implementation',
+    ])
+  })
+
+  it('lists missing scenario fields and treats a complete scenario as complete', () => {
+    expect(getScenarioGaps(scenario('complete', { componentIds: ['a'] }))).toEqual([])
+    expect(getScenarioGaps({ id: 'sparse', title: '稀疏' })).toEqual([
+      { code: 'missing-previews', label: '缺少预览' },
+      { code: 'scenario-entry', label: '缺少入口说明' },
+      { code: 'scenario-steps', label: '缺少主流程' },
+      { code: 'scenario-branches', label: '缺少关键分支' },
+      { code: 'scenario-exit-paths', label: '缺少退出路径' },
+      { code: 'scenario-components', label: '未关联组件' },
+      { code: 'missing-implementation', label: '未登记落地位置' },
+    ])
+  })
+
+  it('summarizes completeness and coverage without review states', () => {
+    expect(summarizeCatalog(makeCatalog())).toEqual({
+      components: { total: 4 },
+      scenarios: { total: 2 },
+      componentDocGaps: 1,
+      scenarioFlowGaps: 1,
+      missingPreviews: { components: 0, scenarios: 1 },
+      missingImplementation: { components: 3, scenarios: 1 },
+      unusedComponents: 2,
+      scenariosWithoutComponents: 1,
+    })
+  })
+})
+
+describe('review catalog validation', () => {
+  it('does not treat missing previews or fields as structural errors', () => {
+    expect(validateCatalog(makeCatalog())).toEqual([])
+  })
+
+  it('reports duplicate ids, preview ids, unknown refs and page ids', () => {
+    const catalog: DesignReviewCatalog = {
+      project: { name: '坏目录' },
+      components: [
+        component('dup', {
+          previews: [
+            { id: 'same', title: 'A', component: preview },
+            { id: 'same', title: 'B', component: preview },
+          ],
+        }),
+        component('dup'),
+      ],
+      scenarios: [scenario('s1', { componentIds: ['ghost'] }), scenario('s1')],
+      pages: [
+        { id: 'overview', title: '保留', component: preview },
+        { id: 'same-page', title: '一', component: preview },
+        { id: 'same-page', title: '二', component: preview },
+      ],
+    }
+    const issues = validateCatalog(catalog)
+    const codes = issues.map((issue) => issue.code)
+    expect(codes).toEqual(
+      expect.arrayContaining([
+        'duplicate-component-id',
+        'duplicate-preview-id',
+        'duplicate-scenario-id',
+        'unknown-component-ref',
+        'reserved-page-id',
+        'duplicate-page-id',
+      ]),
     )
-    catalog.components.push(component('no-preview', { previews: [] }))
-    catalog.scenarios.push(scenario('image-library'))
-    catalog.scenarios[1].componentIds = ['missing']
-    catalog.pages = [
-      { id: 'overview', title: '冲突', component: preview },
-      { id: 'foundations', title: '基础', component: preview },
-      { id: 'foundations', title: '重复', component: preview },
-    ]
-
-    const codes = validateCatalog(catalog).map((issue) => issue.code)
-
-    expect(codes).toContain('duplicate-component-id')
-    expect(codes).toContain('duplicate-scenario-id')
-    expect(codes).toContain('duplicate-preview-id')
-    expect(codes).toContain('missing-previews')
-    expect(codes).toContain('unknown-component-ref')
-    expect(codes).toContain('reserved-page-id')
-    expect(codes).toContain('duplicate-page-id')
-  })
-
-  it('accepts a structurally valid catalog without errors', () => {
-    const issues = validateCatalog(makeCatalog())
-    expect(issues.filter((issue) => issue.severity === 'error')).toEqual([])
+    expect(issues.every((issue) => issue.severity === 'error')).toBe(true)
+    expect(codes).not.toContain('missing-previews')
   })
 })
 
-describe('summarizeCatalog', () => {
-  it('counts design, implementation and drift progress', () => {
-    const summary = summarizeCatalog(makeCatalog())
-
-    expect(summary.components.total).toBe(4)
-    expect(summary.scenarios.total).toBe(3)
-    expect(summary.components.design['in-review']).toBe(1)
-    expect(summary.components.design.approved).toBe(3)
-    expect(summary.components.implementation.implemented).toBe(2)
-    expect(summary.components.implementation.verified).toBe(1)
-    expect(summary.pendingReview).toBe(2)
-    expect(summary.approved).toBe(4)
-    expect(summary.implemented).toBe(4)
-    expect(summary.drifted).toBe(1)
+describe('review model and filters', () => {
+  it('derives usage maps and leaves the summary available', () => {
+    const model = buildReviewModel(makeCatalog())
+    expect(model.componentById.get('a')?.name).toBe('完整组件')
+    expect(model.scenarioById.get('s1')?.title).toBe('完整场景')
+    expect(model.scenariosByComponent.get('a')?.map((item) => item.id)).toEqual(['s1'])
+    expect(model.scenariosByComponent.get('b')?.map((item) => item.id)).toEqual(['s1'])
+    expect(model.scenariosByComponent.get('c')).toEqual([])
+    expect(model.issues).toEqual([])
+    expect(model.summary.missingPreviews.scenarios).toBe(1)
   })
-})
 
-describe('buildReviewModel', () => {
-  it('derives component usage from scenarios and keeps validation issues', () => {
-    const catalog = makeCatalog()
-    catalog.scenarios[0].componentIds = ['button', 'filter-bar', 'unknown']
-    const model = buildReviewModel(catalog)
-
-    expect(model.componentById.get('button')?.name).toBe('按钮')
-    expect(model.scenariosByComponent.get('filter-bar')?.map((item) => item.id)).toEqual([
-      'image-library',
-      'search',
+  it('filters components by search, category and completeness', () => {
+    const components = makeCatalog().components
+    expect(filterComponents(components).map((item) => item.id)).toEqual(['a', 'b', 'c', 'd'])
+    expect(filterComponents(components, { search: '缺规范' }).map((item) => item.id)).toEqual(['d'])
+    expect(filterComponents(components, { category: '基础控件' }).map((item) => item.id)).toEqual(['a'])
+    expect(filterComponents(components, { category: '复合组件' }).map((item) => item.id)).toEqual(['b', 'c', 'd'])
+    expect(filterComponents(components, { completeness: 'gaps' }).map((item) => item.id)).toEqual([
+      'b',
+      'c',
+      'd',
     ])
-    expect(model.scenariosByComponent.get('approved-pending')).toEqual([])
-    expect(model.scenariosByComponent.get('unknown')).toBeUndefined()
-    expect(model.issues.map((issue) => issue.code)).toContain('unknown-component-ref')
+    expect(
+      filterComponents(components, { completeness: 'complete' }).map((item) => item.id),
+    ).toEqual(['a'])
   })
-})
 
-describe('filters', () => {
-  it('filters components by search, state and category', () => {
-    const catalog = makeCatalog()
-    const ids = (filter: Parameters<typeof filterComponents>[1]) =>
-      filterComponents(catalog.components, filter).map((item) => item.id)
-
-    expect(ids({ search: 'FILTER' })).toEqual(['filter-bar'])
-    expect(ids({ design: 'unapproved' })).toEqual(['button'])
-    expect(ids({ design: 'approved' })).toEqual(['filter-bar', 'drifted-card', 'approved-pending'])
-    expect(ids({ implementation: 'implemented' })).toEqual(['button', 'drifted-card'])
-    expect(ids({ consistency: 'drifted' })).toEqual(['drifted-card'])
-    expect(ids({ category: '复合组件' })).toEqual([
-      'filter-bar',
-      'drifted-card',
-      'approved-pending',
+  it('filters scenarios by search and completeness', () => {
+    const scenarios = makeCatalog().scenarios
+    expect(filterScenarios(scenarios, { search: '待补' }).map((item) => item.id)).toEqual(['s2'])
+    expect(filterScenarios(scenarios, { completeness: 'gaps' }).map((item) => item.id)).toEqual([
+      's2',
     ])
-  })
-
-  it('filters scenarios by search and state', () => {
-    const catalog = makeCatalog()
-    const ids = (filter: Parameters<typeof filterScenarios>[1]) =>
-      filterScenarios(catalog.scenarios, filter).map((item) => item.id)
-
-    expect(ids({ search: '搜索' })).toEqual(['search'])
-    expect(ids({ design: 'unapproved' })).toEqual(['search', 'empty'])
-    expect(ids({ implementation: 'implemented' })).toEqual(['image-library'])
-    expect(ids({ design: 'approved' })).toEqual(['image-library'])
+    expect(
+      filterScenarios(scenarios, { completeness: 'complete' }).map((item) => item.id),
+    ).toEqual(['s1'])
   })
 })

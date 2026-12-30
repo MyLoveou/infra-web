@@ -8,7 +8,7 @@ import './styles.css'
 
 export { default as DesignReviewApp } from './components/DesignReviewApp.vue'
 export { default as DesignReviewPreview } from './components/PreviewStage.vue'
-export { default as DesignReviewStatusBadges } from './components/StatusBadges.vue'
+export { default as DesignReviewGapList } from './components/GapList.vue'
 export * from './types'
 export * from './model'
 export * from './labels'

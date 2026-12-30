@@ -1,21 +1,5 @@
 import type { Component } from 'vue'
 
-export type DesignStatus =
-  | 'not-designed'
-  | 'draft'
-  | 'in-review'
-  | 'approved'
-  | 'changes-requested'
-
-export type ImplementationStatus = 'not-started' | 'in-progress' | 'implemented' | 'verified'
-export type ConsistencyStatus = 'unverified' | 'consistent' | 'drifted'
-
-export interface ReviewState {
-  design: DesignStatus
-  implementation: ImplementationStatus
-  consistency: ConsistencyStatus
-}
-
 export interface ImplementationReference {
   /** Repository-relative paths to the real implementation. */
   paths?: string[]
@@ -34,7 +18,6 @@ export interface ComponentReviewEntry {
   name: string
   category?: string
   summary?: string
-  status: ReviewState
   previews?: ReviewPreview[]
   variants?: string[]
   states?: string[]
@@ -60,7 +43,6 @@ export interface ScenarioReviewEntry {
   id: string
   title: string
   summary?: string
-  status: ReviewState
   previews?: ReviewPreview[]
   entry?: string
   steps?: ScenarioStep[]
@@ -123,21 +105,17 @@ export interface DesignReviewAdapters {
   onReducedMotionChange?: (reduced: boolean) => void
 }
 
-export type DesignStatusFilter = 'all' | 'unapproved' | DesignStatus
+export type CompletenessFilter = 'all' | 'gaps' | 'complete'
 
 export interface ComponentFilter {
   search?: string
-  design?: DesignStatusFilter
-  implementation?: ImplementationStatus | 'all'
-  consistency?: ConsistencyStatus | 'all'
   category?: string
+  completeness?: CompletenessFilter
 }
 
 export interface ScenarioFilter {
   search?: string
-  design?: DesignStatusFilter
-  implementation?: ImplementationStatus | 'all'
-  consistency?: ConsistencyStatus | 'all'
+  completeness?: CompletenessFilter
 }
 
 export type ReviewCoreView = 'overview' | 'scenarios' | 'components' | 'coverage'
@@ -159,20 +137,46 @@ export interface ReviewIssue {
   entryId?: string
 }
 
-export interface ReviewCounts {
-  total: number
-  design: Record<DesignStatus, number>
-  implementation: Record<ImplementationStatus, number>
-  consistency: Record<ConsistencyStatus, number>
+export type ComponentGapCode =
+  | 'missing-previews'
+  | 'component-anatomy'
+  | 'component-variants'
+  | 'component-states'
+  | 'component-specs'
+  | 'component-interactions'
+  | 'component-adaptations'
+  | 'component-edge-cases'
+  | 'component-content-guidelines'
+  | 'component-usage'
+  | 'missing-implementation'
+
+export type ScenarioGapCode =
+  | 'missing-previews'
+  | 'scenario-entry'
+  | 'scenario-steps'
+  | 'scenario-branches'
+  | 'scenario-exit-paths'
+  | 'scenario-components'
+  | 'missing-implementation'
+
+export type ReviewGapCode = ComponentGapCode | ScenarioGapCode
+
+export interface ReviewGap {
+  code: ReviewGapCode
+  label: string
 }
 
 export interface ReviewSummary {
-  components: ReviewCounts
-  scenarios: ReviewCounts
-  pendingReview: number
-  approved: number
-  implemented: number
-  drifted: number
+  components: { total: number }
+  scenarios: { total: number }
+  /** 有规范字段缺项的组件数（不含预览与落地位置）。 */
+  componentDocGaps: number
+  /** 有入口 / 主流程 / 分支 / 退出缺项的场景数。 */
+  scenarioFlowGaps: number
+  missingPreviews: { components: number; scenarios: number }
+  missingImplementation: { components: number; scenarios: number }
+  unusedComponents: number
+  scenariosWithoutComponents: number
 }
 
 export interface ReviewModel {

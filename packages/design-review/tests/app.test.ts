@@ -5,25 +5,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DesignReviewApp, useDesignReview } from '../src'
 import type {
   ComponentReviewEntry,
-  ConsistencyStatus,
   DesignReviewAdapters,
   DesignReviewCatalog,
-  DesignStatus,
-  ImplementationStatus,
-  ReviewState,
   ReviewThemeOption,
   ScenarioReviewEntry,
 } from '../src'
 
 enableAutoUnmount(afterEach)
-
-function state(
-  design: DesignStatus = 'draft',
-  implementation: ImplementationStatus = 'not-started',
-  consistency: ConsistencyStatus = 'unverified',
-): ReviewState {
-  return { design, implementation, consistency }
-}
 
 const PlainPreview = defineComponent({
   setup: () => () => h('button', { class: 'plain-preview', type: 'button' }, 'preview'),
@@ -92,8 +80,18 @@ function component(
   return {
     id,
     name: id,
+    category: '基础控件',
     previews: [{ id: 'default', title: '默认', component: PlainPreview }],
-    status: state(),
+    anatomy: ['结构'],
+    variants: ['变体'],
+    states: ['状态'],
+    specs: ['规格'],
+    interactions: ['交互'],
+    adaptations: ['适配'],
+    edgeCases: ['边界'],
+    contentGuidelines: ['内容'],
+    usage: { use: ['使用'], avoid: ['避免'] },
+    implementation: { paths: [`src/components/${id}.vue`] },
     ...overrides,
   }
 }
@@ -106,7 +104,12 @@ function scenario(
     id,
     title: id,
     previews: [{ id: 'default', title: '默认', component: PlainPreview }],
-    status: state(),
+    entry: '入口说明',
+    steps: [{ title: '第一步' }],
+    branches: ['分支'],
+    exitPaths: ['退出'],
+    componentIds: [],
+    implementation: { paths: [`src/views/${id}.vue`] },
     ...overrides,
   }
 }
@@ -117,53 +120,51 @@ function makeCatalog(): DesignReviewCatalog {
     components: [
       component('button', {
         name: '按钮',
-        category: '基础控件',
-        status: state('in-review', 'implemented', 'unverified'),
-        variants: ['主按钮', '次按钮'],
-        states: ['默认', '禁用'],
-        specs: ['圆角 8px'],
-        usage: { use: ['主要操作'], avoid: ['同级多个主按钮'] },
-        implementation: { paths: ['src/components/Button.vue'], notes: '当前为旧样式' },
+        summary: '基础按钮',
+        implementation: { paths: ['src/components/Button.vue'] },
       }),
       component('filter-bar', {
         name: '筛选条',
         category: '复合组件',
-        status: state('approved', 'verified', 'consistent'),
         previews: [{ id: 'default', title: '默认', component: ProbePreview }],
-        implementation: { paths: ['src/components/FilterBar.vue'] },
       }),
-      component('drifted-card', {
+      component('card', {
         name: '卡片',
         category: '复合组件',
-        status: state('approved', 'implemented', 'drifted'),
+        implementation: undefined,
       }),
-      component('approved-pending', {
+      component('info-panel', {
         name: '信息栏',
         category: '复合组件',
-        status: state('approved', 'not-started', 'unverified'),
+        summary: '详情、关联与 AI 页签',
+        edgeCases: [],
+        contentGuidelines: [],
+        implementation: undefined,
       }),
     ],
     scenarios: [
       scenario('image-library', {
         title: '图片库浏览',
-        status: state('approved', 'implemented', 'unverified'),
-        componentIds: ['button', 'filter-bar'],
+        componentIds: ['button', 'filter-bar', 'card'],
         fidelity: 'page',
-        entry: '侧栏进入图片库',
-        steps: [{ title: '打开图片库', description: '加载照片流' }, { title: '选择照片' }],
-        branches: ['打开查看器'],
-        exitPaths: ['关闭查看器'],
-        implementation: { paths: ['src/views/Library.vue'] },
       }),
       scenario('search', {
         title: '搜索与筛选',
-        status: state('in-review', 'not-started', 'unverified'),
         componentIds: ['filter-bar'],
       }),
       scenario('empty', {
         title: '空场景',
-        status: state('not-designed', 'not-started', 'unverified'),
         componentIds: [],
+      }),
+      scenario('import', {
+        title: '导入资源',
+        previews: [],
+        entry: undefined,
+        steps: [],
+        branches: [],
+        exitPaths: [],
+        componentIds: [],
+        implementation: undefined,
       }),
     ],
     pages: [{ id: 'foundations', title: '设计基础', component: FoundationsPage }],
@@ -212,31 +213,36 @@ function mountApp() {
   return { wrapper, ...harness }
 }
 
+function itemIds(wrapper: ReturnType<typeof mount>): string[] {
+  return wrapper.findAll('[data-testid^="component-item-"], [data-testid^="scenario-item-"]').map(
+    (item) => item.attributes('data-testid') ?? '',
+  )
+}
+
 describe('DesignReviewApp overview', () => {
-  it('renders project facts, progress metrics and initial adapter state', () => {
+  it('renders project facts, completeness metrics and initial adapter state', () => {
     const { wrapper, onThemeChange, onViewportChange, onReducedMotionChange } = mountApp()
 
     expect(wrapper.text()).toContain('示例项目')
-    expect(wrapper.get('[data-testid="metric-scenarios"] .dr-metric__value').text()).toBe('3')
+    expect(wrapper.get('[data-testid="metric-scenarios"] .dr-metric__value').text()).toBe('4')
     expect(wrapper.get('[data-testid="metric-components"] .dr-metric__value').text()).toBe('4')
-    expect(wrapper.get('[data-testid="metric-pending"] .dr-metric__value').text()).toBe('2')
-    expect(wrapper.get('[data-testid="metric-approved"] .dr-metric__value').text()).toBe('4')
-    expect(wrapper.get('[data-testid="metric-implemented"] .dr-metric__value').text()).toBe('4')
-    expect(wrapper.get('[data-testid="metric-drifted"] .dr-metric__value').text()).toBe('1')
-    expect(wrapper.get('[data-testid="metric-pending-breakdown"]').text()).toBe(
-      '组件 1 · 场景 1',
+    expect(wrapper.get('[data-testid="metric-component-gaps"] .dr-metric__value').text()).toBe('1')
+    expect(wrapper.get('[data-testid="metric-scenario-gaps"] .dr-metric__value').text()).toBe('1')
+    expect(wrapper.get('[data-testid="metric-previews"] .dr-metric__value').text()).toBe('1')
+    expect(wrapper.get('[data-testid="metric-implementation"] .dr-metric__value').text()).toBe('3')
+    expect(wrapper.get('[data-testid="metric-previews-breakdown"]').text()).toBe(
+      '组件 0 · 场景 1',
     )
-    expect(wrapper.get('[data-testid="metric-approved-breakdown"]').text()).toBe(
-      '组件 3 · 场景 1',
+    expect(wrapper.get('[data-testid="metric-implementation-breakdown"]').text()).toBe(
+      '组件 2 · 场景 1',
     )
-    expect(wrapper.get('[data-testid="metric-implemented-breakdown"]').text()).toBe(
-      '组件 3 · 场景 1',
-    )
-    expect(wrapper.get('[data-testid="metric-drifted-breakdown"]').text()).toBe(
-      '组件 1 · 场景 0',
-    )
-    expect(wrapper.find('[data-testid="overview-component-button"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="overview-scenario-search"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="overview-open-issues"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="overview-component-info-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="overview-scenario-empty"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="overview-scenario-import"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="overview-impl-component-card"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="overview-impl-component-info-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="overview-impl-scenario-import"]').exists()).toBe(true)
     expect(wrapper.findAll('.dr-nav__item').map((item) => item.text())).toEqual([
       '总览',
       '设计基础',
@@ -259,7 +265,12 @@ describe('DesignReviewApp component review', () => {
     const { wrapper, onThemeChange, onViewportChange, onReducedMotionChange } = mountApp()
 
     await wrapper.get('[data-testid="nav-components"]').trigger('click')
-    expect(wrapper.findAll('[data-testid^="component-item-"]')).toHaveLength(4)
+    expect(itemIds(wrapper)).toEqual([
+      'component-item-button',
+      'component-item-filter-bar',
+      'component-item-card',
+      'component-item-info-panel',
+    ])
 
     await wrapper.get('[data-testid="component-item-filter-bar"]').trigger('click')
     expect(wrapper.get('h2').text()).toBe('筛选条')
@@ -271,7 +282,8 @@ describe('DesignReviewApp component review', () => {
       '1440px',
     )
     expect(wrapper.get('[data-testid="preview-readout"]').text()).toContain('宽屏提示')
-    expect(wrapper.text()).toContain('src/components/FilterBar.vue')
+    expect(wrapper.get('.dr-detail-head').text()).toContain('字段完整')
+    expect(wrapper.text()).toContain('src/components/filter-bar.vue')
 
     await wrapper.get('[data-testid="theme-select"]').setValue('dark')
     expect(wrapper.attributes('data-review-color-scheme')).toBe('dark')
@@ -299,32 +311,89 @@ describe('DesignReviewApp component review', () => {
 
     await wrapper.get('[data-testid="component-scenario-image-library"]').trigger('click')
     expect(wrapper.get('h2').text()).toBe('图片库浏览')
-    expect(wrapper.text()).toContain('关闭查看器')
+    expect(wrapper.text()).toContain('退出路径')
 
     await wrapper.get('[data-testid="scenario-component-filter-bar"]').trigger('click')
     expect(wrapper.get('h2').text()).toBe('筛选条')
 
     await wrapper.get('[data-testid="back-to-components"]').trigger('click')
-    expect(wrapper.findAll('[data-testid^="component-item-"]')).toHaveLength(4)
+    expect(itemIds(wrapper)).toHaveLength(4)
   })
 
-  it('filters components by search and by the unapproved view', async () => {
+  it('shows component gaps and filters by completeness', async () => {
     const { wrapper } = mountApp()
     await wrapper.get('[data-testid="nav-components"]').trigger('click')
 
-    await wrapper.get('[data-testid="components-search"]').setValue('filter')
-    expect(wrapper.findAll('[data-testid^="component-item-"]').map((item) => item.attributes('data-testid'))).toEqual([
-      'component-item-filter-bar',
-    ])
-
+    await wrapper.get('[data-testid="components-search"]').setValue('info')
+    expect(itemIds(wrapper)).toEqual(['component-item-info-panel'])
     await wrapper.get('[data-testid="components-search"]').setValue('不存在')
     expect(wrapper.text()).toContain('没有符合筛选条件的组件。')
-
     await wrapper.get('[data-testid="components-search"]').setValue('')
-    await wrapper.get('[data-testid="components-design"]').setValue('unapproved')
-    expect(wrapper.findAll('[data-testid^="component-item-"]').map((item) => item.attributes('data-testid'))).toEqual([
-      'component-item-button',
+
+    await wrapper.get('[data-testid="components-completeness"]').setValue('gaps')
+    expect(itemIds(wrapper)).toEqual(['component-item-card', 'component-item-info-panel'])
+    expect(wrapper.get('[data-testid="component-item-card"]').text()).toContain('缺 1 项')
+    expect(wrapper.get('[data-testid="component-item-info-panel"]').text()).toContain('缺 3 项')
+
+    await wrapper.get('[data-testid="components-completeness"]').setValue('complete')
+    expect(itemIds(wrapper)).toEqual(['component-item-button', 'component-item-filter-bar'])
+
+    await wrapper.get('[data-testid="components-completeness"]').setValue('all')
+    await wrapper.get('[data-testid="components-category"]').setValue('基础控件')
+    expect(itemIds(wrapper)).toEqual(['component-item-button'])
+
+    await wrapper.get('[data-testid="components-category"]').setValue('all')
+    await wrapper.get('[data-testid="component-item-info-panel"]').trigger('click')
+    const gapTags = wrapper.findAll('.dr-detail-head .dr-gap-tag').map((tag) => tag.text())
+    expect(gapTags).toEqual(['缺少边界情况', '缺少内容规范', '未登记落地位置'])
+    await wrapper.get('[data-testid="back-to-components"]').trigger('click')
+    await wrapper.get('[data-testid="component-item-card"]').trigger('click')
+    expect(wrapper.findAll('.dr-detail-head .dr-gap-tag').map((tag) => tag.text())).toEqual([
+      '未登记落地位置',
     ])
+  })
+
+  it('filters scenarios by completeness and switches state previews', async () => {
+    const catalog = makeCatalog()
+    catalog.scenarios[0].previews = [
+      { id: 'content', title: '有内容', component: PlainPreview },
+      { id: 'empty', title: '空库', component: EmptyStatePreview },
+      { id: 'loading', title: '加载中', component: PlainPreview },
+    ]
+    const harness = makeHarness()
+    const wrapper = mount(DesignReviewApp, {
+      props: { catalog, adapters: harness.adapters, syncLocation: false },
+    })
+
+    await wrapper.get('[data-testid="nav-scenarios"]').trigger('click')
+    await wrapper.get('[data-testid="scenarios-completeness"]').setValue('gaps')
+    expect(itemIds(wrapper)).toEqual(['scenario-item-empty', 'scenario-item-import'])
+    await wrapper.get('[data-testid="scenarios-completeness"]').setValue('complete')
+    expect(itemIds(wrapper)).toEqual(['scenario-item-image-library', 'scenario-item-search'])
+    await wrapper.get('[data-testid="scenarios-completeness"]').setValue('all')
+
+    await wrapper.get('[data-testid="scenario-item-image-library"]').trigger('click')
+    expect(wrapper.findAll('[data-testid="preview-stage"]')).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('空库预览')
+
+    await wrapper.get('[data-testid="scenario-preview-tab-empty"]').trigger('click')
+    expect(wrapper.findAll('[data-testid="preview-stage"]')).toHaveLength(1)
+    expect(wrapper.text()).toContain('空库预览')
+
+    await wrapper.get('[data-testid="scenario-preview-toggle"]').trigger('click')
+    expect(wrapper.findAll('[data-testid="preview-stage"]')).toHaveLength(3)
+
+    await wrapper.get('[data-testid="scenario-preview-tab-content"]').trigger('click')
+    expect(wrapper.findAll('[data-testid="preview-stage"]')).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('空库预览')
+
+    await wrapper.get('[data-testid="back-to-scenarios"]').trigger('click')
+    await wrapper.get('[data-testid="scenario-item-import"]').trigger('click')
+    expect(wrapper.get('h2').text()).toBe('导入资源')
+    expect(wrapper.findAll('.dr-detail-head .dr-gap-tag').map((tag) => tag.text())).toContain(
+      '缺少主流程',
+    )
+    expect(wrapper.get('.dr-detail-head').text()).toContain('未登记落地位置')
   })
 
   it('keeps preview state when the theme or viewport changes', async () => {
@@ -351,35 +420,6 @@ describe('DesignReviewApp component review', () => {
     expect(wrapper.get('.stateful-preview').text()).toBe('1')
   })
 
-  it('switches scenario states with tabs and can expand all previews', async () => {
-    const catalog = makeCatalog()
-    catalog.scenarios[0].previews = [
-      { id: 'content', title: '有内容', component: PlainPreview },
-      { id: 'empty', title: '空库', component: EmptyStatePreview },
-      { id: 'loading', title: '加载中', component: PlainPreview },
-    ]
-    const harness = makeHarness()
-    const wrapper = mount(DesignReviewApp, {
-      props: { catalog, adapters: harness.adapters, syncLocation: false },
-    })
-
-    await wrapper.get('[data-testid="nav-scenarios"]').trigger('click')
-    await wrapper.get('[data-testid="scenario-item-image-library"]').trigger('click')
-    expect(wrapper.findAll('[data-testid="preview-stage"]')).toHaveLength(1)
-    expect(wrapper.text()).not.toContain('空库预览')
-
-    await wrapper.get('[data-testid="scenario-preview-tab-empty"]').trigger('click')
-    expect(wrapper.findAll('[data-testid="preview-stage"]')).toHaveLength(1)
-    expect(wrapper.text()).toContain('空库预览')
-
-    await wrapper.get('[data-testid="scenario-preview-toggle"]').trigger('click')
-    expect(wrapper.findAll('[data-testid="preview-stage"]')).toHaveLength(3)
-
-    await wrapper.get('[data-testid="scenario-preview-tab-content"]').trigger('click')
-    expect(wrapper.findAll('[data-testid="preview-stage"]')).toHaveLength(1)
-    expect(wrapper.text()).not.toContain('空库预览')
-  })
-
   it('fills the preview container when the fit viewport is selected', async () => {
     const { wrapper } = mountApp()
     await wrapper.get('[data-testid="nav-components"]').trigger('click')
@@ -391,6 +431,9 @@ describe('DesignReviewApp component review', () => {
     expect(canvas.attributes('data-review-fit')).toBe('true')
     expect(canvas.attributes('data-review-viewport')).toBe('fit')
     expect(wrapper.get('[data-testid="zoom-select"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="preview-readout"] [data-readout="scale"]').text()).toBe(
+      '重排',
+    )
   })
 
   it('uses the scaled readout by default and can switch to actual size', async () => {
@@ -464,43 +507,43 @@ describe('DesignReviewApp custom pages and coverage', () => {
     expect(wrapper.get('h2').text()).toBe('按钮')
   })
 
-  it('derives coverage lists from the project catalog', async () => {
+  it('derives coverage lists from catalog gaps and references', async () => {
     const { wrapper } = mountApp()
     await wrapper.get('[data-testid="nav-coverage"]').trigger('click')
 
-    const unused = wrapper.get('[data-testid="coverage-unused-components"]').text()
-    expect(unused).toContain('卡片')
-    expect(unused).toContain('信息栏')
-    expect(wrapper.get('[data-testid="coverage-approved-unimplemented"]').text()).toContain('信息栏')
-    expect(wrapper.get('[data-testid="coverage-implemented-not-approved"]').text()).toContain('按钮')
-    expect(wrapper.get('[data-testid="coverage-implemented-unverified"]').text()).toContain('按钮')
-    expect(wrapper.get('[data-testid="coverage-scenarios-without-components"]').text()).toContain('空场景')
-    expect(wrapper.get('[data-testid="coverage-drifted-breakdown"]').text()).toBe('组件 1 · 场景 0')
-    expect(wrapper.text()).toContain('目录校验通过')
-  })
-
-  it('lists drifted entries even before implementation and keeps unverified separate', async () => {
-    const catalog = makeCatalog()
-    catalog.components.push(
-      component('draft-drift', {
-        name: '草稿漂移',
-        status: state('draft', 'not-started', 'drifted'),
-      }),
+    expect(wrapper.get('[data-testid="coverage-missing-previews"]').text()).toContain('导入资源')
+    const componentGaps = wrapper.get('[data-testid="coverage-component-gaps"]').text()
+    expect(componentGaps).toContain('信息栏')
+    expect(componentGaps).toContain('缺少边界情况')
+    expect(componentGaps).toContain('缺少内容规范')
+    expect(wrapper.get('[data-testid="coverage-scenario-gaps"]').text()).toContain('导入资源')
+    const implementation = wrapper.get('[data-testid="coverage-missing-implementation"]').text()
+    expect(implementation).toContain('卡片')
+    expect(implementation).toContain('信息栏')
+    expect(implementation).toContain('导入资源')
+    expect(wrapper.get('[data-testid="coverage-unused-components"]').text()).toContain('信息栏')
+    expect(wrapper.get('[data-testid="coverage-scenarios-without-components"]').text()).toContain(
+      '空场景',
     )
-    const harness = makeHarness()
-    const wrapper = mount(DesignReviewApp, {
-      props: { catalog, adapters: harness.adapters, syncLocation: false },
-    })
-    await wrapper.get('[data-testid="nav-coverage"]').trigger('click')
-
-    const drifted = wrapper.get('[data-testid="coverage-drifted"]').text()
-    expect(drifted).toContain('草稿漂移')
-    expect(drifted).toContain('卡片')
-
-    const unverified = wrapper.get('[data-testid="coverage-implemented-unverified"]').text()
-    expect(unverified).toContain('按钮')
-    expect(unverified).not.toContain('卡片')
-    expect(wrapper.get('[data-testid="coverage-drifted-breakdown"]').text()).toBe('组件 2 · 场景 0')
+    expect(wrapper.get('[data-testid="coverage-missing-previews-breakdown"]').text()).toBe(
+      '组件 0 · 场景 1',
+    )
+    expect(wrapper.get('[data-testid="coverage-component-gaps-breakdown"]').text()).toBe(
+      '组件 1 · 场景 0',
+    )
+    expect(wrapper.get('[data-testid="coverage-scenario-gaps-breakdown"]').text()).toBe(
+      '组件 0 · 场景 1',
+    )
+    expect(wrapper.get('[data-testid="coverage-missing-implementation-breakdown"]').text()).toBe(
+      '组件 2 · 场景 1',
+    )
+    expect(wrapper.get('[data-testid="coverage-unused-components-breakdown"]').text()).toBe(
+      '组件 1 · 场景 0',
+    )
+    expect(
+      wrapper.get('[data-testid="coverage-scenarios-without-components-breakdown"]').text(),
+    ).toBe('组件 0 · 场景 2')
+    expect(wrapper.text()).toContain('目录校验通过')
   })
 })
 

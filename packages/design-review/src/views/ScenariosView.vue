@@ -1,22 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import GapList from '../components/GapList.vue'
 import PreviewStage from '../components/PreviewStage.vue'
-import StatusBadges from '../components/StatusBadges.vue'
-import {
-  CONSISTENCY_STATUSES,
-  IMPLEMENTATION_STATUSES,
-  consistencyStatusLabels,
-  designFilterLabels,
-  fidelityLabels,
-  implementationStatusLabels,
-} from '../labels'
-import { filterScenarios } from '../model'
+import { completenessFilterLabels, fidelityLabels } from '../labels'
+import { filterScenarios, getScenarioGaps } from '../model'
 import type {
+  CompletenessFilter,
   ComponentReviewEntry,
-  ConsistencyStatus,
-  DesignStatusFilter,
-  ImplementationStatus,
+  ReviewGap,
   ReviewListDensity,
   ReviewModel,
   ReviewPreview,
@@ -36,23 +28,20 @@ const emit = defineEmits<{
 }>()
 
 const search = ref('')
-const design = ref<DesignStatusFilter>('all')
-const implementation = ref<ImplementationStatus | 'all'>('all')
-const consistency = ref<ConsistencyStatus | 'all'>('all')
+const completeness = ref<CompletenessFilter>('all')
 
-const designOptions = Object.entries(designFilterLabels) as Array<[DesignStatusFilter, string]>
-const implementationOptions: Array<'all' | ImplementationStatus> = [
-  'all',
-  ...IMPLEMENTATION_STATUSES,
-]
-const consistencyOptions: Array<'all' | ConsistencyStatus> = ['all', ...CONSISTENCY_STATUSES]
+const completenessOptions = Object.entries(completenessFilterLabels) as Array<
+  [CompletenessFilter, string]
+>
+
+const hasGapScenarios = computed(() =>
+  props.model.catalog.scenarios.some((scenario) => getScenarioGaps(scenario).length > 0),
+)
 
 const filtered = computed(() =>
   filterScenarios(props.model.catalog.scenarios, {
     search: search.value,
-    design: design.value,
-    implementation: implementation.value === 'all' ? undefined : implementation.value,
-    consistency: consistency.value === 'all' ? undefined : consistency.value,
+    completeness: completeness.value,
   }),
 )
 
@@ -61,6 +50,10 @@ const selected = computed<ScenarioReviewEntry | null>(() =>
 )
 
 const missingSelected = computed(() => Boolean(props.selectedId) && !selected.value)
+
+const selectedGaps = computed<ReviewGap[]>(() =>
+  selected.value ? getScenarioGaps(selected.value) : [],
+)
 
 const previews = computed<ReviewPreview[]>(() => selected.value?.previews ?? [])
 const activePreviewId = ref<string | null>(null)
@@ -122,7 +115,7 @@ function stepCount(scenario: ScenarioReviewEntry): number {
             <span> · {{ stepCount(selected) }} 步</span>
           </p>
         </div>
-        <StatusBadges :status="selected.status" />
+        <GapList :gaps="selectedGaps" empty-text="字段完整" />
       </header>
       <p v-if="selected.summary" class="dr-view__lead">{{ selected.summary }}</p>
 
@@ -305,26 +298,10 @@ function stepCount(scenario: ScenarioReviewEntry): number {
           />
         </label>
         <label class="dr-field">
-          <span>设计状态</span>
-          <select v-model="design" data-testid="scenarios-design">
-            <option v-for="[value, label] in designOptions" :key="value" :value="value">
+          <span>完整度</span>
+          <select v-model="completeness" data-testid="scenarios-completeness">
+            <option v-for="[value, label] in completenessOptions" :key="value" :value="value">
               {{ label }}
-            </option>
-          </select>
-        </label>
-        <label class="dr-field">
-          <span>实现状态</span>
-          <select v-model="implementation" data-testid="scenarios-implementation">
-            <option v-for="value in implementationOptions" :key="value" :value="value">
-              {{ value === 'all' ? '全部实现状态' : implementationStatusLabels[value] }}
-            </option>
-          </select>
-        </label>
-        <label class="dr-field">
-          <span>一致性</span>
-          <select v-model="consistency" data-testid="scenarios-consistency">
-            <option v-for="value in consistencyOptions" :key="value" :value="value">
-              {{ value === 'all' ? '全部一致性' : consistencyStatusLabels[value] }}
             </option>
           </select>
         </label>
@@ -333,13 +310,10 @@ function stepCount(scenario: ScenarioReviewEntry): number {
       <div class="dr-result-bar">
         <span>显示 {{ filtered.length }} / {{ props.model.catalog.scenarios.length }} 个场景</span>
         <span
-          v-if="
-            design !== 'unapproved' &&
-            props.model.catalog.scenarios.some((item) => item.status.design !== 'approved')
-          "
+          v-if="completeness !== 'gaps' && hasGapScenarios"
           class="dr-result-bar__hint"
         >
-          提示：设计状态选择“未通过”可只看未通过场景。
+          提示：完整度选择“有缺项”可只看待补场景。
         </span>
       </div>
 
@@ -365,7 +339,13 @@ function stepCount(scenario: ScenarioReviewEntry): number {
               </span>
               <span v-if="scenario.summary" class="dr-entry__summary">{{ scenario.summary }}</span>
             </span>
-            <StatusBadges :status="scenario.status" />
+            <span
+              v-if="getScenarioGaps(scenario).length"
+              class="dr-pill dr-pill--warning"
+            >
+              缺 {{ getScenarioGaps(scenario).length }} 项
+            </span>
+            <span v-else class="dr-pill dr-pill--success">字段完整</span>
           </button>
         </li>
       </ul>
