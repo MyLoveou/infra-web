@@ -1,6 +1,6 @@
 {
   "name": "@infra/design-review",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Reusable review-workbench infrastructure for per-project design catalogs. No design content is bundled.",
   "license": "UNLICENSED",
   "type": "module",
