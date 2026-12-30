@@ -7,11 +7,13 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "build": "pnpm --filter @infra/vue build",
+    "build": "pnpm --filter @infra/vue build && pnpm --filter @infra/design-review build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "dev": "pnpm --filter @infra/playground dev",
-    "build:playground": "pnpm --filter @infra/playground build"
+    "dev:design-review": "pnpm --filter @infra/design-review build && pnpm --filter @infra/design-review-demo dev",
+    "build:playground": "pnpm --filter @infra/playground build",
+    "build:design-review-demo": "pnpm --filter @infra/design-review-demo build"
   },
   "devDependencies": {
     "typescript": "^5.9.3"

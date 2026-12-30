@@ -19,10 +19,13 @@ jobs:
           node-version: '22'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @infra/vue build
+      - run: pnpm --filter @infra/design-review build
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm --filter @infra/vue build
+      - run: pnpm --filter @infra/design-review-demo build
       - run: pnpm --filter @infra/vue pack --pack-destination dist
+      - run: pnpm --filter @infra/design-review pack --pack-destination dist
       - uses: actions/upload-artifact@v4
         with:
           name: tgz
